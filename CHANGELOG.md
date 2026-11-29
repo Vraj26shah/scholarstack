@@ -4,6 +4,11 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Theme follows the phone, with System / Light / Dark in Me (29 Nov)
+- **System by default**: the site and both apps open in light or dark to match the phone's or computer's setting, and change with it (sunset schedules, the quick-settings tile). Before, everyone got light until they switched.
+- **Me → Appearance**: System, Light or Dark; a Light or Dark choice is kept on the device, System clears it. The header's sun/moon button still switches and keeps the choice.
+- The browser's address bar colour follows the theme.
+
 ### Attendance: timetable import is its own optional tab (29 Nov)
 - **Three tabs**: Exam planner (CAT 1, CAT 2, Term End), From timetable, Quick check. The exam planner works on its own with numbers typed from VTOP: subjects added by hand now start in that mode, so nobody has to make a timetable.
 - **From timetable** holds only the import and the semester start date (classes are counted from it); CAT and Term End dates stay in the exam planner. Importing takes you to the exam planner with the subjects counting themselves.

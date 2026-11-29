@@ -1,12 +1,19 @@
 // Sets the theme before first paint (kept as a file so the CSP can forbid inline scripts).
-// Light unless the visitor chose dark on this device; the phone's own setting doesn't decide it.
+// A Light or Dark picked on this device wins; otherwise the phone's or computer's own setting.
 (() => {
+  let theme = 'light';
   try {
-    document.documentElement.dataset.theme =
-      localStorage.getItem('ss-theme-choice') === 'dark' ? 'dark' : 'light';
+    const choice = localStorage.getItem('ss-theme-choice');
+    theme =
+      choice === 'light' || choice === 'dark'
+        ? choice
+        : window.matchMedia?.('(prefers-color-scheme: dark)').matches
+          ? 'dark'
+          : 'light';
   } catch {
-    document.documentElement.dataset.theme = 'light';
+    // keep light
   }
+  document.documentElement.dataset.theme = theme;
 })();
 
 // Inside the Android apps: the animated splash (index.html) takes over from the native one at once.

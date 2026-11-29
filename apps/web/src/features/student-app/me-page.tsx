@@ -30,7 +30,7 @@ import { AppHero, AppScreen, Row, RowGroup, card } from './app-ui';
 /** /app/me: you, your orders and notes, settings, help. */
 export default function MePage() {
   const { status, me, signOut } = useSession();
-  const { theme, toggle } = useTheme();
+  const { theme, choice, setChoice } = useTheme();
   const owned = useQuery({
     queryKey: ['owned-messes', me?.id ?? ''],
     queryFn: api.ownedMesses,
@@ -101,21 +101,45 @@ export default function MePage() {
         </RowGroup>
 
         <RowGroup title="Settings">
-          <Row
-            onClick={toggle}
-            icon={theme === 'dark' ? <Moon size={21} /> : <Sun size={21} />}
-            title="Dark mode"
-            end={
-              <span
-                aria-hidden="true"
-                className={`relative h-[30px] w-[50px] flex-none rounded-full transition-colors ${theme === 'dark' ? 'bg-teal' : 'bg-line'}`}
-              >
-                <span
-                  className={`absolute top-[3px] size-6 rounded-full bg-white shadow-sm transition-[left] ${theme === 'dark' ? 'left-[23px]' : 'left-[3px]'}`}
-                />
+          <li className="relative px-4 py-3.5 after:absolute after:left-14 after:right-0 after:bottom-0 after:h-px after:bg-line/70">
+            <div className="flex items-center gap-4">
+              <span className="grid place-items-center size-6 flex-none text-brand dark:text-mist">
+                {theme === 'dark' ? <Moon size={21} /> : <Sun size={21} />}
               </span>
-            }
-          />
+              <span className="flex-1 min-w-0 text-[16px] font-semibold leading-tight text-ink">
+                Appearance
+              </span>
+            </div>
+            <div
+              role="radiogroup"
+              aria-label="Appearance"
+              className="mt-3 ml-10 grid grid-cols-3 gap-1 rounded-xl bg-sunk p-1"
+            >
+              {(
+                [
+                  ['system', 'System'],
+                  ['light', 'Light'],
+                  ['dark', 'Dark'],
+                ] as const
+              ).map(([c, label]) => (
+                <button
+                  key={c}
+                  type="button"
+                  role="radio"
+                  aria-checked={choice === c}
+                  onClick={() => setChoice(c)}
+                  className={`h-9 rounded-lg text-[14px] font-semibold border-0 cursor-pointer transition-colors ${choice === c ? 'bg-surface text-ink shadow-[0_0_0_1px_var(--line)]' : 'bg-transparent text-ink2'}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {choice === 'system' && (
+              <p className="m-0 mt-2 ml-10 text-[12.5px] text-ink2">
+                Follows your phone’s light or dark setting.
+              </p>
+            )}
+          </li>
           {status === 'ready' && (
             <>
               {showPhone && (
