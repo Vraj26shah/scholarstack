@@ -4,6 +4,10 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Verify your number with WhatsApp anywhere, and before ordering (29 Nov)
+- **Me tab → Mobile number** and an Account page section: verify free with WhatsApp any time; the row shows the number with ✓ Verified once done.
+- **Cart**: while the number isn't verified, the button reads "Verify your number to order" and takes you to the WhatsApp step; the order goes through only after that (the server already refused unverified orders; its message now names WhatsApp).
+
 ### Attendance: its own "Import from your timetable" section (29 Nov)
 - **A section of its own** under "Your semester": every registered Timetable maker course with its days (Mon–Sat strip), classes a week, classes held so far and a New / Changed / Added tag; tick the ones you want and import in one tap. A checklist shows what the counting uses (courses, semester start, holidays).
 - **Stays in step**: when the timetable changes, the section lists what changed (days moved, renamed, a course dropped) and updates subjects in place, keeping missed days and marks; a dropped course can be removed too. When nothing changed it folds to one line.

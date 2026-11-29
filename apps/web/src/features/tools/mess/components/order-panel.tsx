@@ -710,11 +710,15 @@ export function OrderPanel({
           ? 'Add your name.'
           : !phone
             ? otp
-              ? 'Verify your mobile number with the code we text you.'
+              ? phoneStatus.data?.whatsapp
+                ? 'Verify your number with WhatsApp first: one tap, free. Your order goes through after that.'
+                : 'Verify your mobile number with the code we text you.'
               : 'Add a 10-digit mobile number.'
             : !otp && !confirmed
               ? 'Tick to confirm your number.'
               : null;
+  const needsPhone =
+    otp && !phone && problem !== null && !problem.startsWith('Add') && !problem.startsWith('Pick');
   // A student pressed Confirm and was told something's missing: counted as stuck on a form.
   useEffect(() => {
     if (tried && problem) signal('stuck_form');
@@ -1205,6 +1209,11 @@ export function OrderPanel({
                         e.preventDefault();
                         setTried(true);
                         if (!problem) place.mutate();
+                        // Only the number is missing: bring the WhatsApp step into view.
+                        else if (needsPhone)
+                          document
+                            .querySelector('[data-phone-check]')
+                            ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                       }}
                     >
                       <div
@@ -1257,12 +1266,14 @@ export function OrderPanel({
                       {!phoneStatus.data ? (
                         <p className="m-0 text-[13px] text-ink2">Loading your number…</p>
                       ) : otp ? (
-                        <PhoneCheck
-                          status={phoneStatus.data}
-                          draft={details.phone}
-                          onDraft={(v) => set({ phone: v })}
-                          tried={tried}
-                        />
+                        <div data-phone-check className="scroll-mt-24">
+                          <PhoneCheck
+                            status={phoneStatus.data}
+                            draft={details.phone}
+                            onDraft={(v) => set({ phone: v })}
+                            tried={tried}
+                          />
+                        </div>
                       ) : (
                         <>
                           <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink2">
@@ -1356,9 +1367,11 @@ export function OrderPanel({
                         >
                           {place.isPending
                             ? 'Sending…'
-                            : count
-                              ? `${payFirst ? 'Confirm and pay' : 'Confirm order'} · ${rupees(payable)}`
-                              : 'Confirm order'}
+                            : needsPhone
+                              ? 'Verify your number to order'
+                              : count
+                                ? `${payFirst ? 'Confirm and pay' : 'Confirm order'} · ${rupees(payable)}`
+                                : 'Confirm order'}
                         </Button>
                       </div>
                       <p className="m-0 text-[12.5px] leading-relaxed text-ink2">

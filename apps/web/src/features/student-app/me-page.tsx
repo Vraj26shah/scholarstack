@@ -1,3 +1,4 @@
+import { formatMobile } from '@ss/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api } from '../../lib/api';
@@ -16,12 +17,14 @@ import {
   Lock,
   Mail,
   Moon,
+  Phone,
   ShelfIcon,
   Sun,
   Toolbox,
   Upload,
   User,
 } from '../../shared/ui/icons';
+import { usePhoneStatus } from '../tools/mess/components/phone-check';
 import { AppHero, AppScreen, Row, RowGroup, card } from './app-ui';
 
 /** /app/me: you, your orders and notes, settings, help. */
@@ -35,6 +38,8 @@ export default function MePage() {
   });
   const runsRestaurant = (owned.data?.length ?? 0) > 0;
   const food = useFoodLive();
+  const phone = usePhoneStatus(status === 'ready' && !!me);
+  const showPhone = !!phone.data && (phone.data.available || !!phone.data.phone);
   const first = me?.fullName || me?.email.split('@')[0]?.split(/[._\d]/)[0] || '';
   const name = first ? first.charAt(0).toUpperCase() + first.slice(1) : '';
 
@@ -113,6 +118,20 @@ export default function MePage() {
           />
           {status === 'ready' && (
             <>
+              {showPhone && (
+                <Row
+                  to="/account#phone"
+                  icon={<Phone size={21} />}
+                  title="Mobile number"
+                  hint={
+                    phone.data?.phone
+                      ? `${formatMobile(phone.data.phone)} · ✓ Verified`
+                      : phone.data?.whatsapp
+                        ? 'Not checked yet · verify free with WhatsApp'
+                        : 'Not checked yet'
+                  }
+                />
+              )}
               <Row to="/account" icon={<Devices size={21} />} title="Devices" hint="Where you’re signed in" />
               <Row to="/account#emails" icon={<Mail size={21} />} title="Email updates" />
             </>

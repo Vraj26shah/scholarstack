@@ -8,6 +8,7 @@ import { Button } from '../../shared/ui/button';
 import { Page } from '../../shared/ui/chrome';
 import { Devices } from '../../shared/ui/icons';
 import { Eyebrow, PageTitle } from '../../shared/ui/page-title';
+import { PhoneCheck, usePhoneStatus } from '../tools/mess/components/phone-check';
 
 function DeviceRow({
   d,
@@ -72,6 +73,8 @@ export function AccountPage() {
   const [name, setName] = useState('');
   const [now, setNow] = useState(Date.now());
   const [confirming, setConfirming] = useState<string | null>(null);
+  const phone = usePhoneStatus(!!me);
+  const [phoneDraft, setPhoneDraft] = useState('');
 
   const save = useMutation({ mutationFn: () => api.updateName(name.trim()), onSuccess: setMe });
   const emails = useMutation({ mutationFn: (on: boolean) => api.setEmailOptIn(on), onSuccess: setMe });
@@ -106,6 +109,14 @@ export function AccountPage() {
         .catch(() => {});
     }
   }, [me, now, setMe]);
+
+  // Links like /account#phone land on that section once it's drawn.
+  const phoneReady = !!phone.data;
+  useEffect(() => {
+    const id = window.location.hash.slice(1);
+    if (!id || !phoneReady) return;
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }, [phoneReady]);
 
   if (!me) return null;
   const scheduledDevice = me.devices.find((d) => d.removalAt);
@@ -163,9 +174,34 @@ export function AccountPage() {
           </div>
         </section>
 
+        {phone.data && (phone.data.available || phone.data.phone) && (
+          <section
+            id="phone"
+            aria-labelledby="phone-h"
+            className="scroll-mt-40 rounded-[22px] bg-card border border-line p-6 flex flex-col gap-3"
+          >
+            <h2 id="phone-h" className="m-0 font-display font-extrabold text-[22px] tracking-[-0.03em]">
+              Mobile number
+            </h2>
+            <p className="m-0 text-sm text-ink2">
+              {phone.data.phone
+                ? 'Checked and kept: restaurants see it on your orders, so they can reach you.'
+                : 'Check it once and it’s kept for every food order: restaurants know it’s really you. It goes only to restaurants you order from.'}
+            </p>
+            <PhoneCheck
+              label="Your number"
+              status={phone.data}
+              draft={phoneDraft}
+              onDraft={setPhoneDraft}
+              tried={false}
+            />
+          </section>
+        )}
+
         <section
+          id="emails"
           aria-labelledby="email-h"
-          className="rounded-[22px] bg-card border border-line p-6 flex flex-col gap-3"
+          className="scroll-mt-40 rounded-[22px] bg-card border border-line p-6 flex flex-col gap-3"
         >
           <h2 id="email-h" className="m-0 font-display font-extrabold text-[22px] tracking-[-0.03em]">
             Emails

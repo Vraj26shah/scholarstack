@@ -32,7 +32,10 @@ export function PhoneCheck({
   draft,
   onDraft,
   tried,
+  label = 'Mobile number (for the restaurant to reach you)',
 }: {
+  /** The heading over the number (the order form says why the restaurant needs it). */
+  label?: string;
   status: PhoneStatusDto;
   /** What's typed in the number box (kept with the other order details on this device). */
   draft: string;
@@ -59,7 +62,7 @@ export function PhoneCheck({
   if (status.phone)
     return (
       <div className="flex flex-col gap-1 text-[13px] font-semibold text-ink2">
-        Mobile number (for the restaurant to reach you)
+        {label}
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border-[1.5px] border-line bg-sunk px-3 h-11">
           <span className="text-[15px] font-semibold text-ink tabular-nums">
             {formatMobile(status.phone)}
@@ -77,7 +80,7 @@ export function PhoneCheck({
     );
 
   // Free check through WhatsApp, when it's set up: no number to type, no SMS.
-  if (status.whatsapp) return <WhatsAppCheck status={status} tried={tried} />;
+  if (status.whatsapp) return <WhatsAppCheck status={status} tried={tried} label={label} />;
 
   return (
     <div className="flex flex-col gap-2">
@@ -171,7 +174,7 @@ export function PhoneCheck({
  * Free phone check through WhatsApp: one tap opens WhatsApp with "VERIFY <code>" typed; the student
  * taps Send, and the number they sent it from is kept. The page waits for it on its own.
  */
-function WhatsAppCheck({ status, tried }: { status: PhoneStatusDto; tried: boolean }) {
+function WhatsAppCheck({ status, tried, label }: { status: PhoneStatusDto; tried: boolean; label: string }) {
   const qc = useQueryClient();
   const waiting = status.whatsapp?.waiting ?? null;
   const left = useCountdown(waiting?.expiresInSeconds ?? 0);
@@ -198,9 +201,7 @@ function WhatsAppCheck({ status, tried }: { status: PhoneStatusDto; tried: boole
 
   return (
     <div className="flex flex-col gap-2">
-      <span className="text-[13px] font-semibold text-ink2">
-        Mobile number (for the restaurant to reach you)
-      </span>
+      <span className="text-[13px] font-semibold text-ink2">{label}</span>
       {waiting && left > 0 ? (
         <div className="flex flex-col gap-3 rounded-2xl bg-[#e7f8ee] dark:bg-[#10291b] px-4 py-3.5 ring-1 ring-[#25d366]/40">
           <p className="m-0 flex items-center gap-2 text-[15px] font-bold text-ink">

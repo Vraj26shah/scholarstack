@@ -1465,7 +1465,12 @@ export class OrderService {
     // With SMS codes set up, the order carries the account's checked number, never a typed one.
     if (this.extras.phones?.available) {
       phone = await this.extras.phones.verified(p.userId);
-      if (!phone) throw fail.badRequest('Check your mobile number with the SMS code first.');
+      if (!phone)
+        throw fail.badRequest(
+          this.extras.phones.whatsapp
+            ? 'Verify your mobile number with WhatsApp first.'
+            : 'Check your mobile number with the SMS code first.',
+        );
     }
     if (!phone) throw fail.badRequest('Use a 10-digit Indian mobile number.');
     if (await this.extras.blocks?.find(slug, p.userId, phone))
