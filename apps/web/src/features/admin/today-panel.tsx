@@ -6,6 +6,7 @@ import { Spinner } from '../../shared/ui/feedback';
 import { ArrowRight } from '../../shared/ui/icons';
 import { Health } from './health';
 import { plural } from './ui';
+import { WhatsAppHealth } from './whatsapp-health';
 
 const endsOn = (iso: string) =>
   new Date(iso).toLocaleString('en-IN', {
@@ -214,6 +215,7 @@ export function TodayPanel({ go }: { go: (view: string) => void }) {
         </h2>
       </div>
       <Health health={health.data} />
+      <WhatsAppHealth />
       <Sales go={go} />
 
       {busy.length > 0 && (

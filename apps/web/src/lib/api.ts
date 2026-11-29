@@ -801,6 +801,14 @@ export class ApiClient {
   adminGrantAccess = (body: AccessGrantInput) =>
     this.request<AdminGrantResultDto>('POST', '/admin/access/grant', body);
   adminSyncHealth = () => this.request<AdminSyncHealthDto>('GET', '/admin/sync-health');
+  adminWhatsApp = () =>
+    this.request<{
+      switchedOn: boolean;
+      appSecretSet: boolean;
+      verifyTokenSet: boolean;
+      lastFromMeta: string | null;
+      recent: { at: string; outcome: string }[];
+    }>('GET', '/admin/whatsapp');
   adminDeleteCourse = (courseId: string, deleteNotes: boolean) =>
     this.request<DeleteCourseResultDto>('POST', `/admin/courses/${courseId}/delete`, { deleteNotes });
   adminProblems = () => this.request<ProblemDto[]>('GET', '/admin/problems');
