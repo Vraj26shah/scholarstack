@@ -4,8 +4,6 @@ Status as of 23 Oct 2026 (v0.7.0). **Me** = built here. **You** = an account ste
 Everything marked done is covered by an automated test (see QA_REPORT.md).
 
 ## Done
-- [x] 0.61.0 · Admin → Emails: ready-to-send app launch email
-- [ ] 0.61.0 · **You:** set Attendance and CGPA to Live, then send the app launch email from Admin → Emails
 - [x] 0.60.0 · Theme follows the device by default; Me → Appearance: System / Light / Dark
 - [x] 0.59.0 · Attendance: From timetable is its own optional tab; exam planner needs no timetable (VTOP numbers by default)
 - [x] 0.58.0 · WhatsApp check tied to the typed number; admin webhook log (`/api/admin/whatsapp`); live tracking server side

@@ -7,9 +7,6 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org).
 ### Download page: student app only (29 Nov)
 - The SS Partner (restaurant) download is no longer shown on /get-app. The file stays at its address for owners who are sent the link, and for the Partner app's update card.
 
-### Admin: ready-to-send app launch email (29 Nov)
-- **Admin → Emails → Ready to send**: the "Scholars Stack is now an app" email (Timetable maker with class reminders, Attendance calculator, CGPA calculator, download button to /get-app) shown in full; "Open in the composer" fills it in to read, test and send. Nothing is sent until Send is pressed there.
-
 ### Theme follows the phone, with System / Light / Dark in Me (29 Nov)
 - **System by default**: the site and both apps open in light or dark to match the phone's or computer's setting, and change with it (sunset schedules, the quick-settings tile). Before, everyone got light until they switched.
 - **Me → Appearance**: System, Light or Dark; a Light or Dark choice is kept on the device, System clears it. The header's sun/moon button still switches and keeps the choice.

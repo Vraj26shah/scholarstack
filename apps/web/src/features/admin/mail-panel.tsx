@@ -40,66 +40,6 @@ const blank: Draft = {
   courseId: null,
 };
 
-/**
- * Emails written and ready to go: the admin opens one in the composer (filled in), reads it,
- * sends themselves a test and then sends it. Nothing goes out until they press Send there.
- */
-const READY_EMAILS: { key: string; label: string; note: string; draft: Draft }[] = [
-  {
-    key: 'app-launch',
-    label: 'The app is live',
-    note: 'Tells students about the Android app and its tools, with the download link. Set Attendance and CGPA to Live first.',
-    draft: {
-      ...blank,
-      subject: 'Scholars Stack is now an app',
-      heading: 'Get the Scholars Stack app',
-      body: [
-        'Your campus tools, now on your phone:',
-        '',
-        '- Timetable maker with class reminders',
-        '- Attendance calculator for CAT 1, CAT 2 and Term End',
-        '- CGPA calculator',
-        '',
-        'Free. Sign in with your college email.',
-      ].join('\n'),
-      ctaLabel: 'Download the app',
-      ctaUrl: '/get-app',
-    },
-  },
-];
-
-function ReadyEmails({ onUse }: { onUse: (d: Draft) => void }) {
-  return (
-    <section aria-label="Ready to send" className="flex flex-col gap-2.5">
-      <h3 className="m-0 text-[13px] font-semibold text-ink2">Ready to send</h3>
-      {READY_EMAILS.map((e) => (
-        <div
-          key={e.key}
-          className="flex flex-col gap-3 rounded-[18px] border-[1.5px] border-teal/50 bg-teal/5 p-4 sm:flex-row sm:items-start"
-        >
-          <div className="min-w-0 flex-1">
-            <p className="m-0 font-semibold">{e.label}</p>
-            <p className="m-0 mt-0.5 text-[13px] text-ink2">{e.note}</p>
-            <div className="mt-3 rounded-xl bg-surface p-3 text-[13px] leading-relaxed shadow-[0_0_0_1px_var(--line)]">
-              <p className="m-0 text-ink2">
-                Subject: <strong className="text-ink">{e.draft.subject}</strong>
-              </p>
-              <p className="m-0 mt-1.5 font-semibold">{e.draft.heading}</p>
-              <p className="m-0 mt-1 whitespace-pre-line text-ink2">{e.draft.body}</p>
-              <p className="m-0 mt-2 font-semibold text-teal-text">
-                [{e.draft.ctaLabel}] → {e.draft.ctaUrl}
-              </p>
-            </div>
-          </div>
-          <Button variant="brand" size="sm" className="self-start" onClick={() => onUse(e.draft)}>
-            Open in the composer
-          </Button>
-        </div>
-      ))}
-    </section>
-  );
-}
-
 function FeatureRow({ f, onLaunched }: { f: FeatureDto; onLaunched: (a: AnnouncementDto) => void }) {
   const qc = useQueryClient();
   const [form, setForm] = useState({ title: f.title, blurb: f.blurb, status: f.status });
@@ -585,7 +525,6 @@ export function MailPanel() {
             )}
           </Note>
         )}
-        {!composing && <ReadyEmails onUse={(d) => setComposing({ ...d })} />}
         {composing && features.data && (
           <Composer
             key={composing.id ?? 'new'}
