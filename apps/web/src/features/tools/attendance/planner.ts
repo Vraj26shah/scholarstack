@@ -445,3 +445,101 @@ const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 export const shortDay = (d: Day) =>
   isDay(d) ? `${WEEKDAYS[weekdayOf(d)]} ${Number(d.slice(8))} ${MONTHS[Number(d.slice(5, 7)) - 1]}` : '';
 export { isDay };
+
+// ── Importing from the Timetable maker ──
+
+/** A registered Timetable maker course, as the attendance calculator reads it. */
+export interface TimetableCourse {
+  id: string;
+  name: string;
+  code: string;
+  slots: string[];
+}
+
+export type ImportStatus = 'new' | 'changed' | 'same';
+
+export interface ImportRow {
+  course: TimetableCourse;
+  weekly: PlanSubject['weekly'];
+  status: ImportStatus;
+  /** The subject it already became, if it was imported before (or one with the same name). */
+  subjectId?: string;
+}
+
+const sameWeek = (a: PlanSubject['weekly'], b: PlanSubject['weekly']) => a.every((n, i) => n === b[i]);
+const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
+
+/**
+ * How the timetable compares with the subjects here: new courses, courses whose name or days
+ * changed, ones already in step, and subjects that came from a course no longer in the timetable.
+ * A subject typed by hand with the same name is matched too, so importing never makes a twin.
+ */
+export function importPreview(
+  subjects: PlanSubject[],
+  courses: TimetableCourse[],
+): { rows: ImportRow[]; gone: PlanSubject[] } {
+  const used = new Set<string>();
+  const rows = courses.map((course): ImportRow => {
+    const weekly = weeklyFromSlots(course.slots);
+    const match =
+      subjects.find((s) => s.courseId === course.id) ??
+      subjects.find((s) => !s.courseId && !used.has(s.id) && norm(s.name) === norm(course.name));
+    if (!match) return { course, weekly, status: 'new' };
+    used.add(match.id);
+    const same = match.courseId === course.id && match.name === course.name && sameWeek(match.weekly, weekly);
+    return { course, weekly, status: same ? 'same' : 'changed', subjectId: match.id };
+  });
+  const ids = new Set(courses.map((c) => c.id));
+  const gone = subjects.filter((s) => s.courseId && !ids.has(s.courseId));
+  return { rows, gone };
+}
+
+/**
+ * Brings the picked courses in (new ones counted from the timetable, changed ones updated with
+ * their marks and missed days kept) and removes the picked subjects whose course is gone.
+ */
+export function applyImport(
+  state: PlannerState,
+  rows: ImportRow[],
+  pick: Set<string>,
+  remove: Set<string> = new Set(),
+  makeId: () => string = () => Math.random().toString(36).slice(2, 10),
+): { state: PlannerState; added: number; updated: number; removed: number } {
+  let added = 0;
+  let updated = 0;
+  let subjects = state.subjects.filter((s) => !remove.has(s.id));
+  const removed = state.subjects.length - subjects.length;
+  for (const r of rows) {
+    if (!pick.has(r.course.id) || r.status === 'same') continue;
+    if (r.subjectId && subjects.some((s) => s.id === r.subjectId)) {
+      subjects = subjects.map((s) =>
+        s.id === r.subjectId ? { ...s, courseId: r.course.id, name: r.course.name, weekly: r.weekly } : s,
+      );
+      updated++;
+    } else if (subjects.length < 40) {
+      subjects.push({
+        id: makeId(),
+        courseId: r.course.id,
+        name: r.course.name,
+        kind: /\blab\b/i.test(r.course.name) ? 'lab' : 'theory',
+        labWeight: 1,
+        weekly: r.weekly,
+        counting: 'auto',
+      });
+      added++;
+    }
+  }
+  const { counts, absences } = state;
+  const keep = new Set(subjects.map((s) => s.id));
+  return {
+    state: {
+      ...state,
+      subjects,
+      counts: Object.fromEntries(Object.entries(counts).filter(([k]) => keep.has(k))),
+      absences: Object.fromEntries(Object.entries(absences).filter(([k]) => keep.has(k))),
+    },
+    added,
+    updated,
+    removed,
+  };
+}

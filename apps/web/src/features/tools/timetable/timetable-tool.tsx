@@ -1,7 +1,16 @@
 import { type ReactElement, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { Button } from '../../../shared/ui/button';
 import { Sheet as Dialog } from '../../../shared/ui/feedback';
-import { Calendar, DownloadIcon, PhotoIcon, Printer, ShareIcon } from '../../../shared/ui/icons';
+import {
+  ArrowRight,
+  Calendar,
+  Check,
+  DownloadIcon,
+  PhotoIcon,
+  Printer,
+  ShareIcon,
+} from '../../../shared/ui/icons';
 import { ClassReminderSwitch, ClassReminders, ClassRemindersHint } from '../../reminders/class-reminders';
 import { useSyncTimetableReminders } from '../../reminders/use-reminders';
 import { newId, useToolState } from '../core/storage';
@@ -325,6 +334,26 @@ export default function TimetableTool({
         }
         onClear={() => setCourses([])}
       />
+
+      {courses.some((c) => !c.tentative) && (
+        <Link
+          to="/tools/attendance"
+          className="print:hidden flex items-center gap-3 rounded-[20px] bg-brand px-4 py-4 text-white no-underline press"
+        >
+          <span className="grid place-items-center size-10 flex-none rounded-xl bg-white/15">
+            <Check size={19} />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-semibold leading-tight">
+              Count my attendance from this
+            </span>
+            <span className="block text-[13px] leading-snug text-on-brand2">
+              Import these courses into the attendance calculator. Changes here show up there.
+            </span>
+          </span>
+          <ArrowRight size={18} className="flex-none" />
+        </Link>
+      )}
 
       {courses.some((c) => !c.tentative) && <ClassReminders courses={courses} />}
 

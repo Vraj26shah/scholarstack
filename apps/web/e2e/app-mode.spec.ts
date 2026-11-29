@@ -143,7 +143,12 @@ test('attendance: subjects from the timetable, a plan for the next exam', async 
     );
   });
   await page.goto('/tools/attendance');
-  await page.getByRole('button', { name: /From my timetable/ }).click();
+  // Its own section: the course with its days, ticked, then one tap to bring it in.
+  const importer = page.getByRole('heading', { name: 'Import from your timetable' });
+  await expect(importer).toBeVisible();
+  await expect(page.getByRole('checkbox', { name: /Data Structures/ })).toBeChecked();
+  await page.getByRole('button', { name: 'Import 1 subject' }).click();
+  await expect(page.getByText('In step with your timetable')).toBeVisible();
   // It counts itself from the timetable: held so far, nothing missed yet, then a missed day.
   const auto = page.locator('main li[data-subject]').first();
   await expect(auto.getByText('Held', { exact: true })).toBeVisible();

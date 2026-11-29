@@ -4,6 +4,7 @@ Status as of 23 Oct 2026 (v0.7.0). **Me** = built here. **You** = an account ste
 Everything marked done is covered by an automated test (see QA_REPORT.md).
 
 ## Done
+- [x] 0.56.0 · Attendance: separate "Import from your timetable" section (pick courses, days preview, held so far, changes and removals synced, no duplicates); link from the Timetable maker
 - [x] 0.55.0 · Fix: bottom tab bar never waits for the account check; attendance counted from the timetable (mark only missed classes); new subjects open in view; laptop order slip with Confirm always visible
 - [x] 0.54.0 · Fix: app sign-in after sign-out (phone let go on sign-out); one instant device switch, then three days, explained on the sign-in screen and in Account; works offline (whole site cached, saved account, saved menus); APKs 1.0.6 rebuilt
 - [ ] 0.54.0 · **You:** deploy for migration `20261129000200_device_free_switch`

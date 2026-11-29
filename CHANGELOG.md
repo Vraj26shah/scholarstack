@@ -4,6 +4,12 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Attendance: its own "Import from your timetable" section (29 Nov)
+- **A section of its own** under "Your semester": every registered Timetable maker course with its days (Mon–Sat strip), classes a week, classes held so far and a New / Changed / Added tag; tick the ones you want and import in one tap. A checklist shows what the counting uses (courses, semester start, holidays).
+- **Stays in step**: when the timetable changes, the section lists what changed (days moved, renamed, a course dropped) and updates subjects in place, keeping missed days and marks; a dropped course can be removed too. When nothing changed it folds to one line.
+- **No twins**: a subject typed by hand with the same name is linked to its course instead of added again.
+- **Timetable maker → attendance**: "Count my attendance from this" card under the course list. With no timetable yet, the section explains the three steps and links there.
+
 ### Bottom bar always there, attendance that counts itself, order slip on laptops (29 Nov)
 - **Fix: the bottom tab bar went missing.** It waited for the account check, so a first visit on a phone showed no bar for ~9 s (measured on the live site), and a failed or refused check (like "phone in use") hid it for good. It now shows from the first frame, in the app and on the website.
 - **Attendance counts itself**: each subject's classes held are worked out from its weekly timetable (semester or exam-window start to today, Sundays and holidays left out); the student only marks missed classes ("I missed today's class", or any earlier day; tap a missed day to take it back). Held / Missed / Attended show at a glance and every plan number follows. Typing numbers from VTOP stays one tap away per subject; subjects with numbers typed before keep them.

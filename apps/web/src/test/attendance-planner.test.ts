@@ -4,10 +4,12 @@ import {
   type Exam,
   type PlanSubject,
   type PlannerState,
+  applyImport,
   blankState,
   countingOf,
   countsFor,
   heldSoFar,
+  importPreview,
   markMissed,
   planFor,
   planSubject,
@@ -236,5 +238,69 @@ describe('counted from the timetable', () => {
   it('missed days survive a reload, and damaged ones are dropped', () => {
     const saved = { ...state(), absences: { s1: ['2026-11-04', 'nonsense', 5] } };
     expect(readState(JSON.parse(JSON.stringify(saved))).absences).toEqual({ s1: ['2026-11-04'] });
+  });
+});
+
+describe('importing from the Timetable maker', () => {
+  const ds = { id: 'c1', name: 'Data Structures', code: 'CSE2001', slots: ['A11', 'A12', 'A13'] };
+  const os = { id: 'c2', name: 'Operating Systems', code: 'CSE3003', slots: ['B11'] };
+  let n = 0;
+  const id = () => `n${++n}`;
+
+  it('new courses come in counted from the timetable; a second look shows them as added', () => {
+    const s0 = blankState();
+    const p = importPreview(s0.subjects, [ds, os]);
+    expect(p.rows.map((r) => r.status)).toEqual(['new', 'new']);
+    const res = applyImport(s0, p.rows, new Set(['c1']), new Set(), id);
+    expect(res.added).toBe(1);
+    expect(res.state.subjects[0]).toMatchObject({
+      courseId: 'c1',
+      counting: 'auto',
+      name: 'Data Structures',
+    });
+    expect(res.state.subjects[0]!.weekly.reduce((a, b) => a + b, 0)).toBe(3);
+    const again = importPreview(res.state.subjects, [ds, os]);
+    expect(again.rows.map((r) => r.status)).toEqual(['same', 'new']);
+  });
+
+  it('a changed course is updated in place, keeping its missed days; a gone one can be removed', () => {
+    let s = applyImport(
+      blankState(),
+      importPreview([], [ds, os]).rows,
+      new Set(['c1', 'c2']),
+      new Set(),
+      id,
+    ).state;
+    const dsId = s.subjects[0]!.id;
+    s = markMissed(s, dsId, '2026-11-04');
+    const moved = { ...ds, slots: ['A11'] };
+    const p = importPreview(s.subjects, [moved]);
+    expect(p.rows[0]).toMatchObject({ status: 'changed', subjectId: dsId });
+    expect(p.gone.map((g) => g.name)).toEqual(['Operating Systems']);
+    const res = applyImport(s, p.rows, new Set(['c1']), new Set([p.gone[0]!.id]), id);
+    expect(res).toMatchObject({ added: 0, updated: 1, removed: 1 });
+    expect(res.state.subjects).toHaveLength(1);
+    expect(res.state.subjects[0]!.weekly.reduce((a, b) => a + b, 0)).toBe(1);
+    expect(res.state.absences[dsId]).toEqual(['2026-11-04']);
+  });
+
+  it('a subject typed by hand with the same name is linked, not doubled', () => {
+    const s = {
+      ...blankState(),
+      subjects: [
+        {
+          id: 'h',
+          name: ' data structures ',
+          kind: 'theory',
+          labWeight: 1,
+          weekly: [0, 0, 0, 0, 0, 0],
+        } as PlanSubject,
+      ],
+    };
+    const p = importPreview(s.subjects, [ds]);
+    expect(p.rows[0]).toMatchObject({ status: 'changed', subjectId: 'h' });
+    const res = applyImport(s, p.rows, new Set(['c1']), new Set(), id);
+    expect(res.state.subjects).toHaveLength(1);
+    expect(res.state.subjects[0]).toMatchObject({ id: 'h', courseId: 'c1' });
   });
 });

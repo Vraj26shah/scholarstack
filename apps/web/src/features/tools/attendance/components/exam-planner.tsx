@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Button } from '../../../../shared/ui/button';
-import { Calendar, Plus } from '../../../../shared/ui/icons';
-import { newId, useToolState } from '../../core/storage';
+import { Plus } from '../../../../shared/ui/icons';
+import { newId } from '../../core/storage';
 import { ToolCard } from '../../core/ui';
 import {
   type Exam,
@@ -21,42 +20,19 @@ import {
   unmarkMissed,
   upcomingExam,
   weekdayOf,
-  weeklyFromSlots,
   windowOf,
   windowStart,
 } from '../planner';
 import { PlanSubjectRow, verdict } from './plan-subject-row';
 import { SemesterSetup } from './semester-setup';
+import { TimetableImport, useTimetableCourses } from './timetable-import';
 
 type Update = (fn: (s: PlannerState) => PlannerState) => void;
-
-/** Registered Timetable maker courses, read field by field (old saved copies may differ). */
-function useTimetableCourses() {
-  const [raw] = useToolState<unknown>('timetable_courses', []);
-  return useMemo(
-    () =>
-      (Array.isArray(raw) ? raw : []).flatMap((c) => {
-        if (!c || typeof c !== 'object') return [];
-        const o = c as Record<string, unknown>;
-        const slots = Array.isArray(o.slots) ? o.slots.filter((s): s is string => typeof s === 'string') : [];
-        if (typeof o.id !== 'string' || !slots.length || o.tentative === true) return [];
-        const name =
-          typeof o.name === 'string' && o.name.trim()
-            ? o.name.trim()
-            : typeof o.code === 'string'
-              ? o.code
-              : '';
-        return name ? [{ id: o.id, name: name.slice(0, 80), slots }] : [];
-      }),
-    [raw],
-  );
-}
 
 export function ExamPlanner({ state, update }: { state: PlannerState; update: Update }) {
   const today = campusToday();
   const courses = useTimetableCourses();
   const [picked, setPicked] = useState<string | null>(null);
-  const [notice, setNotice] = useState('');
   // A subject just added: it opens with its name ready, and the page brings it into view.
   const [fresh, setFresh] = useState<string | null>(null);
   useEffect(() => {
@@ -67,29 +43,6 @@ export function ExamPlanner({ state, update }: { state: PlannerState; update: Up
   }, [fresh]);
   const exam: Exam | undefined = state.exams.find((e) => e.id === picked) ?? upcomingExam(state.exams, today);
   const plans = useMemo(() => (exam ? planFor(state, exam, today) : []), [state, exam, today]);
-
-  const importTimetable = () => {
-    let added = 0;
-    let updated = 0;
-    const subjects = [...state.subjects];
-    for (const c of courses) {
-      const weekly = weeklyFromSlots(c.slots);
-      const at = subjects.findIndex((x) => x.courseId === c.id);
-      if (at >= 0) {
-        subjects[at] = { ...subjects[at]!, name: c.name, weekly };
-        updated++;
-      } else if (subjects.length < 40) {
-        subjects.push({ id: newId(), courseId: c.id, name: c.name, kind: 'theory', labWeight: 1, weekly });
-        added++;
-      }
-    }
-    update((s) => ({ ...s, subjects }));
-    setNotice(
-      added || updated
-        ? `${added ? `Added ${added}` : ''}${added && updated ? ', ' : ''}${updated ? `updated ${updated}` : ''} from your timetable. Their classes are counted by themselves: just mark the ones you miss. Add labs with “Add a subject”.`
-        : 'Nothing new in your timetable.',
-    );
-  };
 
   const addSubject = () => {
     const id = newId();
@@ -124,6 +77,8 @@ export function ExamPlanner({ state, update }: { state: PlannerState; update: Up
   return (
     <div className="flex flex-col gap-6">
       <SemesterSetup state={state} update={update} />
+
+      <TimetableImport state={state} update={update} />
 
       {state.exams.length > 1 && (
         <div
@@ -188,38 +143,21 @@ export function ExamPlanner({ state, update }: { state: PlannerState; update: Up
       )}
 
       <ToolCard>
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div id="subjects" className="flex flex-wrap items-center justify-between gap-3 scroll-mt-24">
           <h2 className="m-0 font-display font-extrabold text-[24px] tracking-[-0.03em] leading-none">
             Subjects{state.subjects.length ? ` (${state.subjects.length})` : ''}
           </h2>
           <div className="flex flex-wrap gap-2">
-            {courses.length > 0 ? (
-              <Button variant="brand" size="sm" onClick={importTimetable}>
-                <Calendar size={15} /> From my timetable ({courses.length})
-              </Button>
-            ) : (
-              <Link
-                to="/tools/timetable"
-                className="inline-flex items-center gap-2 h-9 px-3.5 rounded-full text-[14px] font-semibold bg-sunk text-ink no-underline hover:bg-line"
-              >
-                <Calendar size={15} /> Make my timetable
-              </Link>
-            )}
             <Button variant="outline" size="sm" onClick={addSubject} disabled={state.subjects.length >= 40}>
               <Plus size={15} /> Add a subject
             </Button>
           </div>
         </div>
-        {notice && (
-          <p role="status" className="m-0 text-[13px] font-semibold text-teal-text">
-            {notice}
-          </p>
-        )}
         {state.subjects.length === 0 ? (
           <p className="m-0 text-ink2 leading-relaxed">
-            Bring in your subjects from the Timetable maker: it knows which days each class is on, so with
-            your semester start and holidays every subject counts its own classes, and you only mark the ones
-            you miss. Or add them yourself (or type your numbers from VTOP).
+            {courses.length
+              ? 'Import your courses from the timetable section above, or add a subject yourself (labs, or numbers typed from VTOP).'
+              : 'Make your timetable and import it above, so every subject counts its own classes. Or add subjects yourself, or type your numbers from VTOP.'}
           </p>
         ) : (
           exam && (
