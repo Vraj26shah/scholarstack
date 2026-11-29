@@ -45,9 +45,10 @@ export function AppHero({
 export function TodayCard({ children }: { children: ReactNode }) {
   return (
     <section className="relative mt-3 overflow-hidden rounded-[26px] bg-brand text-white px-5 pt-5 pb-4 shadow-[0_22px_40px_-28px_rgba(22,27,58,0.9)]">
+      {/* A soft light in the corner (as on the splash); no outline, so nothing cuts across the tiles. */}
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute -right-12 -top-10 h-40 w-40 rotate-12 rounded-[28px] border border-white/10"
+        className="pointer-events-none absolute -right-16 -top-20 h-56 w-56 rounded-full bg-[radial-gradient(closest-side,rgba(161,214,226,0.22),transparent)]"
       />
       <div className="relative flex flex-col gap-1.5">{children}</div>
     </section>

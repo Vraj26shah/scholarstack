@@ -4,6 +4,12 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Bottom bar always there, attendance that counts itself, order slip on laptops (29 Nov)
+- **Fix: the bottom tab bar went missing.** It waited for the account check, so a first visit on a phone showed no bar for ~9 s (measured on the live site), and a failed or refused check (like "phone in use") hid it for good. It now shows from the first frame, in the app and on the website.
+- **Attendance counts itself**: each subject's classes held are worked out from its weekly timetable (semester or exam-window start to today, Sundays and holidays left out); the student only marks missed classes ("I missed today's class", or any earlier day; tap a missed day to take it back). Held / Missed / Attended show at a glance and every plan number follows. Typing numbers from VTOP stays one tap away per subject; subjects with numbers typed before keep them.
+- **Adding a subject** opens it right where you are, with its name ready to type; "Add another subject" also sits at the end of the list.
+- **Order slip on laptops**: the slip fits the screen and scrolls inside, and "Confirm order" stays in sight at its bottom (it was reachable only at the very end of the page).
+
 ### Sign-in after sign-out, one instant device switch, works offline (29 Nov)
 - **Fix: signing in again in the app after signing out.** The app tied a phone to the last account used on it, and signing out never let go, so another student (or a second account) signing in on that phone got "This phone is in use", shown only as the generic "can't reach us" screen. Now signing out tells the server (`POST /me/sign-out`) and the phone is free at once; a phone the other account hasn't used for a day is free by itself; the device stays on its own account's list, so signing out never skips the three-day rule. A phone still in use gets its own screen saying exactly what to do.
 - **One instant device switch**: when the account is full, the student picks a device to sign out. The first time ever it signs out right away and this device signs in at once; every switch after that takes three days (the old device keeps working till then). The sign-in screen and Account › Devices explain it before anything is tapped ("Sign out now" vs "Sign out in 3 days"). This replaces the app's automatic first-sign-in swap. Migration `20261129000200_device_free_switch` (`devices.free_switch`, `devices.signed_out_at`); `GET /me/device-switch`; `MeDto.freeSwitch`.

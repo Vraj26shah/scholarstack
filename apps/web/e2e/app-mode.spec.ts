@@ -144,6 +144,15 @@ test('attendance: subjects from the timetable, a plan for the next exam', async 
   });
   await page.goto('/tools/attendance');
   await page.getByRole('button', { name: /From my timetable/ }).click();
+  // It counts itself from the timetable: held so far, nothing missed yet, then a missed day.
+  const auto = page.locator('main li[data-subject]').first();
+  await expect(auto.getByText('Held', { exact: true })).toBeVisible();
+  await expect(auto.getByText(/Counted by itself from your timetable/)).toBeVisible();
+  await auto.getByLabel('Data Structures: a day you missed').fill('2026-07-22');
+  await auto.getByRole('button', { name: '+ Missed that day' }).click();
+  await expect(auto.getByRole('button', { name: /Missed Wed, 22 Jul/ })).toBeVisible();
+  // Or the numbers from VTOP.
+  await auto.getByRole('button', { name: 'Type numbers from VTOP instead' }).click();
   const row = page
     .locator('main li')
     .filter({ has: page.getByLabel('Attended') })

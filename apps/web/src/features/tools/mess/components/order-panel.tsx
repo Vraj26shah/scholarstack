@@ -996,7 +996,7 @@ export function OrderPanel({
               className={
                 isPhone
                   ? 'flex flex-col gap-4'
-                  : `scroll-mt-24 lg:sticky lg:top-24 flex flex-col gap-4 bg-surface p-5 pb-9 [box-shadow:inset_0_0_0_1px_var(--line)] ${TORN} ${showTracker ? 'order-first lg:order-none' : ''}`
+                  : `scroll-mt-24 lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7.5rem)] lg:overflow-y-auto lg:overscroll-contain [scrollbar-width:thin] flex flex-col gap-4 bg-surface p-5 pb-9 [box-shadow:inset_0_0_0_1px_var(--line)] ${TORN} ${showTracker ? 'order-first lg:order-none' : ''}`
               }
             >
               {showTracker ? (
@@ -1338,12 +1338,13 @@ export function OrderPanel({
                             : place.error.message}
                         </p>
                       )}
-                      {/* Phones: the button stays at the bottom of the cart screen, like food apps. */}
+                      {/* The button always in sight: at the bottom of the cart screen on phones, and at the
+                          bottom of the slip on laptops (the slip fits the screen and scrolls inside). */}
                       <div
                         className={
                           isPhone
                             ? 'sticky bottom-0 z-10 -mx-4 border-t border-line bg-bg/95 px-4 pt-3 pb-3 backdrop-blur'
-                            : ''
+                            : 'sticky bottom-0 z-10 -mx-5 border-t border-dashed border-ink2/30 bg-surface px-5 pt-3 pb-5'
                         }
                       >
                         <Button

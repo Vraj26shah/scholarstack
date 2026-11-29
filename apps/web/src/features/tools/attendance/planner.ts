@@ -23,6 +23,12 @@ export interface PlanSubject {
   weekly: [number, number, number, number, number, number];
   /** The Timetable maker course it came from, so a second import updates instead of duplicating. */
   courseId?: string;
+  /**
+   * 'auto': classes held are counted from the weekly timetable (semester start to today, Sundays
+   * and holidays left out) and the student only marks the classes they missed. 'vtop': the
+   * student types held and attended from VTOP. Unset: auto, unless numbers were typed before.
+   */
+  counting?: 'auto' | 'vtop';
 }
 
 export interface Exam {
@@ -55,6 +61,8 @@ export interface PlannerState {
   holidays: Holiday[];
   /** counts[subjectId][window] where window is the exam's count-from date ("" = semester start). */
   counts: Record<string, Record<string, Counts>>;
+  /** Classes the student missed, per subject: one date per missed session (counted automatically). */
+  absences: Record<string, Day[]>;
 }
 
 export const RULE_TEXT: Record<ExamKind, string> = {
@@ -206,13 +214,71 @@ export function skippable(attended: number, held: number, remaining: number): nu
   return k;
 }
 
-export function planFor(state: PlannerState, exam: Exam, today: Day): SubjectPlan[] {
-  const win = windowOf(exam);
+/** Classes (weighted) held from `start` to `today` (today included), Sundays and holidays left out. */
+export function heldSoFar(subject: PlanSubject, start: Day, today: Day, holidays: Holiday[]): number {
+  if (!isDay(start) || start > today) return 0;
+  const w = sessionWeight(subject);
+  let n = 0;
+  let d = start;
+  for (let i = 0; d <= today && i < 800; i++, d = addDays(d, 1)) {
+    const wd = weekdayOf(d);
+    if (wd === 6 || isHoliday(d, holidays)) continue;
+    n += (subject.weekly[wd] ?? 0) * w;
+  }
+  return n;
+}
+
+const hasWeekly = (s: PlanSubject) => s.weekly.some((n) => n > 0);
+
+/** How this subject is counted: from the timetable, or the numbers typed from VTOP. */
+export function countingOf(state: Pick<PlannerState, 'counts'>, s: PlanSubject): 'auto' | 'vtop' {
+  if (s.counting) return s.counting;
+  const typed = Object.values(state.counts[s.id] ?? {}).some((c) => c.held > 0 || c.attended > 0);
+  return typed ? 'vtop' : 'auto';
+}
+
+/** Held and attended for this subject in an exam's window, today included. */
+export function countsFor(state: PlannerState, s: PlanSubject, exam: Exam, today: Day): Counts {
+  if (countingOf(state, s) === 'vtop')
+    return state.counts[s.id]?.[windowOf(exam)] ?? { attended: 0, held: 0 };
   const start = windowStart(state, exam);
-  return state.subjects.map((s) => {
-    const counts = state.counts[s.id]?.[win] ?? { attended: 0, held: 0 };
-    return planSubject(s, counts, remainingClasses(s, exam, today, state.holidays, start));
-  });
+  const end = isDay(exam.date) && exam.date <= today ? addDays(exam.date, -1) : today;
+  const held = heldSoFar(s, start, end, state.holidays);
+  const w = sessionWeight(s);
+  const missed =
+    (state.absences[s.id] ?? []).filter((d) => isDay(start) && d >= start && d <= end).length * w;
+  return { held, attended: Math.max(0, held - Math.min(missed, held)) };
+}
+
+/** What's still missing before a subject counted from the timetable can be worked out. */
+export function autoNeeds(state: PlannerState, s: PlanSubject, exam: Exam): 'start' | 'days' | null {
+  if (countingOf(state, s) !== 'auto') return null;
+  if (!isDay(windowStart(state, exam))) return 'start';
+  if (!hasWeekly(s)) return 'days';
+  return null;
+}
+
+export function planFor(state: PlannerState, exam: Exam, today: Day): SubjectPlan[] {
+  const start = windowStart(state, exam);
+  return state.subjects.map((s) =>
+    planSubject(s, countsFor(state, s, exam, today), remainingClasses(s, exam, today, state.holidays, start)),
+  );
+}
+
+/** Marks one missed session of this subject on `day` (counted from the timetable). */
+export function markMissed(state: PlannerState, subjectId: string, day: Day): PlannerState {
+  if (!isDay(day)) return state;
+  const list = [...(state.absences[subjectId] ?? []), day].sort().slice(-300);
+  return { ...state, absences: { ...state.absences, [subjectId]: list } };
+}
+
+/** Takes back one missed session on `day` (the latest one when no day is given). */
+export function unmarkMissed(state: PlannerState, subjectId: string, day?: Day): PlannerState {
+  const list = [...(state.absences[subjectId] ?? [])];
+  const at = day ? list.lastIndexOf(day) : list.length - 1;
+  if (at < 0) return state;
+  list.splice(at, 1);
+  return { ...state, absences: { ...state.absences, [subjectId]: list } };
 }
 
 /** The next exam that hasn't started yet; otherwise the last one. */
@@ -241,6 +307,7 @@ export const blankState = (): PlannerState => ({
   ],
   holidays: [],
   counts: {},
+  absences: {},
 });
 
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0);
@@ -292,7 +359,8 @@ export function readState(saved: unknown, legacy: unknown = null): PlannerState 
         weekly: [0, 1, 2, 3, 4, 5].map((i) => Math.min(num(wk[i]), 7)) as PlanSubject['weekly'],
       };
       const courseId = str(s.courseId, 40);
-      return [courseId ? { ...sub, courseId } : sub];
+      const counting = s.counting === 'auto' || s.counting === 'vtop' ? s.counting : undefined;
+      return [{ ...sub, ...(courseId ? { courseId } : {}), ...(counting ? { counting } : {}) }];
     });
   const exams: Exam[] = (Array.isArray(o.exams) ? o.exams : []).slice(0, 8).flatMap((item) => {
     const e = obj(item);
@@ -327,6 +395,11 @@ export function readState(saved: unknown, legacy: unknown = null): PlannerState 
     for (const [win, c] of Object.entries(obj(wins)))
       if (win === '' || isDay(win)) counts[sid][win] = readCounts(c);
   }
+  const absences: PlannerState['absences'] = {};
+  for (const [sid, days] of Object.entries(obj(o.absences))) {
+    if (!subjects.some((s) => s.id === sid) || !Array.isArray(days)) continue;
+    absences[sid] = days.filter(isDay).slice(-300);
+  }
   return {
     v: 2,
     semesterStart: isDay(o.semesterStart) ? o.semesterStart : '',
@@ -334,6 +407,7 @@ export function readState(saved: unknown, legacy: unknown = null): PlannerState 
     exams: exams.length ? exams : fresh.exams,
     holidays,
     counts,
+    absences,
   };
 }
 

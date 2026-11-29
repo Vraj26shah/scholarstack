@@ -4,6 +4,7 @@ Status as of 23 Oct 2026 (v0.7.0). **Me** = built here. **You** = an account ste
 Everything marked done is covered by an automated test (see QA_REPORT.md).
 
 ## Done
+- [x] 0.55.0 · Fix: bottom tab bar never waits for the account check; attendance counted from the timetable (mark only missed classes); new subjects open in view; laptop order slip with Confirm always visible
 - [x] 0.54.0 · Fix: app sign-in after sign-out (phone let go on sign-out); one instant device switch, then three days, explained on the sign-in screen and in Account; works offline (whole site cached, saved account, saved menus); APKs 1.0.6 rebuilt
 - [ ] 0.54.0 · **You:** deploy for migration `20261129000200_device_free_switch`
 - [x] 0.53.0 · Two-way handover codes (student's or restaurant's, orders and tiffin meals), no cancelling once ready, cart screen with Back and a fixed Confirm button, splash built from nothing (APKs 1.0.6 rebuilt), shorter tool header on phones

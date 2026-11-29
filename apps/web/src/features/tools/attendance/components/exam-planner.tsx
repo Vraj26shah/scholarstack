@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Button } from '../../../../shared/ui/button';
 import { Calendar, Plus } from '../../../../shared/ui/icons';
@@ -8,13 +8,19 @@ import {
   type Exam,
   type PlannerState,
   RULE_TEXT,
+  autoNeeds,
   campusToday,
+  countingOf,
   isDay,
+  isHoliday,
+  markMissed,
   planFor,
   recordClass,
   shortDay,
   teachingDaysLeft,
+  unmarkMissed,
   upcomingExam,
+  weekdayOf,
   weeklyFromSlots,
   windowOf,
   windowStart,
@@ -51,6 +57,14 @@ export function ExamPlanner({ state, update }: { state: PlannerState; update: Up
   const courses = useTimetableCourses();
   const [picked, setPicked] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  // A subject just added: it opens with its name ready, and the page brings it into view.
+  const [fresh, setFresh] = useState<string | null>(null);
+  useEffect(() => {
+    if (!fresh) return;
+    document
+      .querySelector(`[data-subject="${fresh}"]`)
+      ?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [fresh]);
   const exam: Exam | undefined = state.exams.find((e) => e.id === picked) ?? upcomingExam(state.exams, today);
   const plans = useMemo(() => (exam ? planFor(state, exam, today) : []), [state, exam, today]);
 
@@ -72,25 +86,29 @@ export function ExamPlanner({ state, update }: { state: PlannerState; update: Up
     update((s) => ({ ...s, subjects }));
     setNotice(
       added || updated
-        ? `${added ? `Added ${added}` : ''}${added && updated ? ', ' : ''}${updated ? `updated ${updated}` : ''} from your timetable. Add labs with “Add a subject”.`
+        ? `${added ? `Added ${added}` : ''}${added && updated ? ', ' : ''}${updated ? `updated ${updated}` : ''} from your timetable. Their classes are counted by themselves: just mark the ones you miss. Add labs with “Add a subject”.`
         : 'Nothing new in your timetable.',
     );
   };
 
-  const addSubject = () =>
+  const addSubject = () => {
+    const id = newId();
     update((s) => ({
       ...s,
       subjects: [
         ...s.subjects,
         {
-          id: newId(),
+          id,
           name: `Subject ${s.subjects.length + 1}`,
           kind: 'theory',
           labWeight: 1,
           weekly: [0, 0, 0, 0, 0, 0],
+          counting: 'auto',
         },
       ],
     }));
+    setFresh(id);
+  };
 
   const known = plans.filter((p) => p.status !== 'empty' && p.status !== 'invalid');
   const safe = known.filter((p) => p.status === 'safe');
@@ -199,8 +217,9 @@ export function ExamPlanner({ state, update }: { state: PlannerState; update: Up
         )}
         {state.subjects.length === 0 ? (
           <p className="m-0 text-ink2 leading-relaxed">
-            Bring in your subjects from the Timetable maker (it knows which days each class is on), or add
-            them yourself. Then type classes held and attended from VTOP.
+            Bring in your subjects from the Timetable maker: it knows which days each class is on, so with
+            your semester start and holidays every subject counts its own classes, and you only mark the ones
+            you miss. Or add them yourself (or type your numbers from VTOP).
           </p>
         ) : (
           exam && (
@@ -211,6 +230,26 @@ export function ExamPlanner({ state, update }: { state: PlannerState; update: Up
                   plan={p}
                   exam={exam}
                   windowLabel={windowLabel}
+                  counting={countingOf(state, p.subject)}
+                  needs={autoNeeds(state, p.subject, exam)}
+                  missedDays={(state.absences[p.subject.id] ?? []).filter(
+                    (d) => (!isDay(start) || d >= start) && d <= today,
+                  )}
+                  today={today}
+                  classToday={
+                    weekdayOf(today) === 6 || isHoliday(today, state.holidays)
+                      ? 0
+                      : (p.subject.weekly[weekdayOf(today)] ?? 0)
+                  }
+                  startOpen={fresh === p.subject.id}
+                  onMissed={(day) => update((s) => markMissed(s, p.subject.id, day))}
+                  onUnmissed={(day) => update((s) => unmarkMissed(s, p.subject.id, day))}
+                  onCounting={(counting) =>
+                    update((s) => ({
+                      ...s,
+                      subjects: s.subjects.map((x) => (x.id === p.subject.id ? { ...x, counting } : x)),
+                    }))
+                  }
                   onCounts={(c) =>
                     update((s) => ({
                       ...s,
@@ -234,6 +273,11 @@ export function ExamPlanner({ state, update }: { state: PlannerState; update: Up
               ))}
             </ul>
           )
+        )}
+        {state.subjects.length > 0 && state.subjects.length < 40 && (
+          <Button variant="outline" size="sm" className="self-start mt-2" onClick={addSubject}>
+            <Plus size={15} /> Add another subject
+          </Button>
         )}
       </ToolCard>
     </div>

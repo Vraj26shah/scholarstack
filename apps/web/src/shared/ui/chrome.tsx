@@ -417,14 +417,13 @@ export function Footer() {
  * tab marked by a short teal line and bold label. Account lives behind the profile picture.
  */
 export function TabBar() {
-  const { status } = useSession();
   const { pathname, hash } = useLocation();
-  // Visitors get it too (Shelf asks them to sign in). The reader has its own controls at the
-  // bottom; sign-in is a full-screen card.
+  // Always there, from the first frame: visitors get it too (Shelf asks them to sign in), and it
+  // never waits for the account check (a slow first visit hid it for seconds, a failed check for
+  // good). The reader has its own controls at the bottom; sign-in is a full-screen card.
   const mode = appMode();
   const food = useFoodLive();
   if (
-    (status !== 'ready' && status !== 'signed-out') ||
     pathname.startsWith('/read/') ||
     pathname === '/sign-in' ||
     pathname.startsWith('/partner') ||

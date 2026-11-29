@@ -5,12 +5,17 @@ import {
   type PlanSubject,
   type PlannerState,
   blankState,
+  countingOf,
+  countsFor,
+  heldSoFar,
+  markMissed,
   planFor,
   planSubject,
   readState,
   recordClass,
   remainingClasses,
   skippable,
+  unmarkMissed,
   upcomingExam,
   weeklyFromSlots,
 } from '../features/tools/attendance/planner';
@@ -183,5 +188,53 @@ describe('planner state', () => {
   it('turns timetable slots into classes per weekday', () => {
     // A1 = A11 (Mon) + A12 (Wed) + A13 (Fri); A14 is Monday too.
     expect(weeklyFromSlots(['A11', 'A12', 'A13', 'A14'])).toEqual([2, 0, 1, 0, 1, 0]);
+  });
+});
+
+describe('counted from the timetable', () => {
+  // Mon 2 Nov 2026 is a Monday. Two classes on Monday, one on Wednesday.
+  const ds = theory([2, 0, 1, 0, 0, 0]);
+  const state = (extra: Partial<PlannerState> = {}): PlannerState => ({
+    ...blankState(),
+    semesterStart: '2026-11-02',
+    subjects: [ds],
+    ...extra,
+  });
+
+  it('counts the classes held up to today, leaving out Sundays and holidays', () => {
+    expect(heldSoFar(ds, '2026-11-02', '2026-11-15', [])).toBe(6); // two weeks: (2 + 1) × 2
+    const diwali = [{ id: 'h', from: '2026-11-09', to: '2026-11-11', label: 'Diwali' }];
+    expect(heldSoFar(ds, '2026-11-02', '2026-11-15', diwali)).toBe(3);
+    expect(heldSoFar(ds, '', '2026-11-15', [])).toBe(0);
+  });
+
+  it('attendance is what was held minus the classes marked missed', () => {
+    let s = state();
+    s = markMissed(s, 's1', '2026-11-04');
+    const c = countsFor(s, ds, exam('2026-12-10'), '2026-11-15');
+    expect(c).toEqual({ held: 6, attended: 5 });
+    // Taking it back.
+    expect(countsFor(unmarkMissed(s, 's1', '2026-11-04'), ds, exam('2026-12-10'), '2026-11-15')).toEqual({
+      held: 6,
+      attended: 6,
+    });
+    // A miss before the exam's own window doesn't count for it.
+    expect(countsFor(s, ds, exam('2026-12-10', '2026-11-09'), '2026-11-15')).toEqual({
+      held: 3,
+      attended: 3,
+    });
+  });
+
+  it('numbers typed from VTOP before stay in charge, and new subjects count themselves', () => {
+    const typed = state({ counts: { s1: { '': { attended: 20, held: 24 } } } });
+    expect(countingOf(typed, ds)).toBe('vtop');
+    expect(countsFor(typed, ds, exam('2026-12-10'), '2026-11-15')).toEqual({ attended: 20, held: 24 });
+    expect(countingOf(state(), ds)).toBe('auto');
+    expect(planFor(state(), exam('2026-12-10'), '2026-11-15')[0]!.counts).toEqual({ held: 6, attended: 6 });
+  });
+
+  it('missed days survive a reload, and damaged ones are dropped', () => {
+    const saved = { ...state(), absences: { s1: ['2026-11-04', 'nonsense', 5] } };
+    expect(readState(JSON.parse(JSON.stringify(saved))).absences).toEqual({ s1: ['2026-11-04'] });
   });
 });
