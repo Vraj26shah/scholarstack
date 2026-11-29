@@ -16,7 +16,9 @@ import {
   SupabasePhones,
   SupabasePresence,
   SupabasePush,
+  SupabaseRiderLocations,
   SupabaseTiffinMarks,
+  SupabaseWhatsAppLog,
 } from '../infrastructure/campus-supabase';
 import { MemoryRateLimiter } from '../infrastructure/cloudflare';
 import {
@@ -145,6 +147,8 @@ export function supabaseContainer(env: SupabaseEnv, runtime: RuntimeAdapters): C
       messViews: new SupabaseMessViews(db),
       tiffinMarks: new SupabaseTiffinMarks(db),
       presence: new SupabasePresence(db),
+      riderLocations: new SupabaseRiderLocations(db),
+      whatsappLog: new SupabaseWhatsAppLog(db),
       fees: new SupabaseFees(db),
       // One SMS service: 2Factor (India) when its key is set, else Twilio Verify, else none (then
       // ordering keeps the "tick to confirm your number" box).

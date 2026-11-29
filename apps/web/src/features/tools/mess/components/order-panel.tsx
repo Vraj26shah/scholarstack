@@ -1349,13 +1349,19 @@ export function OrderPanel({
                             : place.error.message}
                         </p>
                       )}
+                      <p className="m-0 text-[12.5px] leading-relaxed text-ink2">
+                        It goes straight to the restaurant's order screen and rings there. Track it and chat
+                        with them here. Your name, number and address go only to the restaurant.
+                      </p>
                       {/* The button always in sight: at the bottom of the cart screen on phones, and at the
-                          bottom of the slip on laptops (the slip fits the screen and scrolls inside). */}
+                          bottom of the slip on laptops (the slip fits the screen and scrolls inside). On
+                          laptops it sits over the slip's bottom padding too (-bottom-9), so nothing scrolls
+                          by underneath it and the torn edge is the bar's own edge. */}
                       <div
                         className={
                           isPhone
                             ? 'sticky bottom-0 z-10 -mx-4 border-t border-line bg-bg/95 px-4 pt-3 pb-3 backdrop-blur'
-                            : 'sticky bottom-0 z-10 -mx-5 border-t border-dashed border-ink2/30 bg-surface px-5 pt-3 pb-5'
+                            : 'sticky bottom-0 lg:-bottom-9 z-10 -mx-5 border-t border-dashed border-ink2/30 bg-surface px-5 pt-3 pb-5 lg:pb-8'
                         }
                       >
                         <Button
@@ -1374,10 +1380,6 @@ export function OrderPanel({
                                 : 'Confirm order'}
                         </Button>
                       </div>
-                      <p className="m-0 text-[12.5px] leading-relaxed text-ink2">
-                        It goes straight to the restaurant's order screen and rings there. Track it and chat
-                        with them here. Your name, number and address go only to the restaurant.
-                      </p>
                     </form>
                   )}
                 </>

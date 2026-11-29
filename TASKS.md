@@ -4,6 +4,8 @@ Status as of 23 Oct 2026 (v0.7.0). **Me** = built here. **You** = an account ste
 Everything marked done is covered by an automated test (see QA_REPORT.md).
 
 ## Done
+- [x] 0.58.0 · WhatsApp check tied to the typed number; admin webhook log (`/api/admin/whatsapp`); live tracking server side
+- [ ] 0.58.0 · **Me:** live tracking screens (Partner share button, student map with OpenStreetMap), Partner APK 1.0.7 with location permission
 - [x] 0.57.0 · WhatsApp number check in Me tab and Account; cart says "Verify your number to order" until verified
 - [x] 0.56.0 · Attendance: separate "Import from your timetable" section (pick courses, days preview, held so far, changes and removals synced, no duplicates); link from the Timetable maker
 - [x] 0.55.0 · Fix: bottom tab bar never waits for the account check; attendance counted from the timetable (mark only missed classes); new subjects open in view; laptop order slip with Confirm always visible

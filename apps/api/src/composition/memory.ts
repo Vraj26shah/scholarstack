@@ -19,7 +19,9 @@ import {
   MemoryPhones,
   MemoryPresence,
   MemoryPush,
+  MemoryRiderLocations,
   MemoryTiffinMarks,
+  MemoryWhatsAppLog,
 } from '../infrastructure/campus-memory';
 import { InstantConversionQueue, MemoryRateLimiter } from '../infrastructure/cloudflare';
 import {
@@ -148,6 +150,8 @@ export function memoryContainer(options: MemoryContainerOptions = {}) {
     messViews: new MemoryMessViews(),
     tiffinMarks: new MemoryTiffinMarks(() => clock.now()),
     presence: new MemoryPresence(() => clock.now()),
+    riderLocations: new MemoryRiderLocations(),
+    whatsappLog: new MemoryWhatsAppLog(() => clock.now()),
     fees: new MemoryFees(() => clock.now()),
     sms: options.sms ?? new NoSms(),
   };

@@ -3,6 +3,15 @@ import type { PhoneRecord, PhoneRepository, SmsVerifier } from '../domain/campus
 import type { Clock, ProfileRepository } from '../domain/ports';
 import { fail } from './errors';
 
+/** What became of a message to the site's WhatsApp number (logged for the admin's check). */
+export type WhatsAppOutcome =
+  | 'verified'
+  | 'no_code'
+  | 'not_indian_number'
+  | 'unknown_code'
+  | 'expired'
+  | 'wrong_number';
+
 const blank = (userId: string): PhoneRecord => ({
   userId,
   phone: '',
@@ -58,8 +67,10 @@ export class PhoneService {
             waiting: wa
               ? {
                   code: wa,
+                  phone: r!.pendingPhone,
                   link: `https://wa.me/${this.whatsappNumber}?text=${encodeURIComponent(`VERIFY ${wa}`)}`,
                   expiresInSeconds: Math.max(0, Math.floor(PHONE_OTP.ttlSeconds - age)),
+                  wrongNumber: r!.attempts > 0,
                 }
               : null,
           }
@@ -116,19 +127,23 @@ export class PhoneService {
   }
 
   /**
-   * Free check through WhatsApp: a one-time code for this account. The student sends
-   * "VERIFY <code>" from their WhatsApp; the number it comes from is the one kept.
+   * Free check through WhatsApp: the student types their number and gets a one-time code for it.
+   * They send "VERIFY <code>" from WhatsApp on that same number; a message from any other number
+   * doesn't count, so the number kept is one they typed and really use.
    */
-  async startWhatsApp(userId: string): Promise<PhoneStatusDto> {
+  async startWhatsApp(userId: string, raw: string): Promise<PhoneStatusDto> {
     if (!this.whatsapp) throw fail.badRequest("WhatsApp checks aren't set up yet. Try again later.");
+    const phone = normaliseMobile(raw);
+    if (!phone) throw fail.badRequest('Type your 10-digit mobile number first.');
     const r = (await this.repo.find(userId)) ?? blank(userId);
     if (r.phone) throw fail.badRequest('Your number is already checked.');
     const now = this.clock.now();
     const day = campusClock(now).date;
     const sends = r.sendsDay === day ? r.sends : 0;
-    // A code still running is shown again, not replaced (the student may be switching apps).
+    // A code still running for this number is shown again, not replaced (they may be switching apps).
     if (
       r.pendingRef.startsWith('wa:') &&
+      r.pendingPhone === phone &&
       r.pendingAt &&
       now.getTime() - r.pendingAt.getTime() < PHONE_OTP.ttlSeconds * 1000 - 60_000
     )
@@ -139,7 +154,7 @@ export class PhoneService {
     for (let i = 0; i < 5 && (await this.repo.findByRef(`wa:${code}`)); i++) code = this.makeCode();
     await this.repo.save({
       ...r,
-      pendingPhone: '',
+      pendingPhone: phone,
       pendingRef: `wa:${code}`,
       pendingAt: now,
       attempts: 0,
@@ -150,16 +165,28 @@ export class PhoneService {
   }
 
   /**
-   * A message reached the site's WhatsApp number. "VERIFY 123456" from a sender whose code is still
-   * running keeps the sender's number on that account. Anything else is ignored (never answered).
+   * A message reached the site's WhatsApp number. "VERIFY 123456" whose code is still running, sent
+   * from the number the student typed, keeps that number on the account. Anything else is ignored.
    */
-  async receiveWhatsApp(from: string, body: string): Promise<boolean> {
+  async receiveWhatsApp(from: string, body: string): Promise<WhatsAppOutcome> {
     const code = /\bVERIFY\s*(\d{6})\b/i.exec(body)?.[1];
     const phone = normaliseMobile(from);
-    if (!code || !phone) return false;
+    if (!code) return 'no_code';
+    if (!phone) return 'not_indian_number';
     const r = await this.repo.findByRef(`wa:${code}`);
-    if (!r || r.phone || !r.pendingAt) return false;
-    if (this.clock.now().getTime() - r.pendingAt.getTime() > PHONE_OTP.ttlSeconds * 1000) return false;
+    if (!r || r.phone || !r.pendingAt) return 'unknown_code';
+    if (this.clock.now().getTime() - r.pendingAt.getTime() > PHONE_OTP.ttlSeconds * 1000) return 'expired';
+    // Sent from a different number than the one typed: not accepted. The screen says so; after a
+    // few such messages the code stops working (someone may be trying codes from their own phone).
+    if (r.pendingPhone && r.pendingPhone !== phone) {
+      const tries = r.attempts + 1;
+      await this.repo.save(
+        tries >= PHONE_OTP.attempts
+          ? { ...r, pendingRef: '', pendingPhone: '', pendingAt: null, attempts: 0 }
+          : { ...r, attempts: tries },
+      );
+      return 'wrong_number';
+    }
     await this.repo.save({
       ...r,
       phone,
@@ -169,7 +196,7 @@ export class PhoneService {
       pendingAt: null,
       attempts: 0,
     });
-    return true;
+    return 'verified';
   }
 
   /** Checks the code; on a match the number is kept on the account for good. */

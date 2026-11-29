@@ -433,6 +433,36 @@ export interface TiffinMarkRepository {
 
 // ── Who is looking at what right now (to skip notifications they'd see live anyway) ──
 
+/** What happened to each call from Meta to the WhatsApp webhook (no message text or numbers). */
+export interface WhatsAppLogRecord {
+  at: Date;
+  outcome: string;
+}
+
+export interface WhatsAppLogRepository {
+  add(outcome: string): Promise<void>;
+  /** Newest first. */
+  recent(limit: number): Promise<WhatsAppLogRecord[]>;
+}
+
+/** Where the person delivering an order is, while they share it (one row per order). */
+export interface RiderLocationRecord {
+  orderId: string;
+  lat: number;
+  lng: number;
+  /** Metres, as the phone reports it. */
+  accuracy: number;
+  at: Date;
+}
+
+export interface RiderLocationRepository {
+  set(loc: RiderLocationRecord): Promise<void>;
+  get(orderId: string): Promise<RiderLocationRecord | null>;
+  clear(orderId: string): Promise<void>;
+  /** Forget everything older than `before` (the cron). */
+  prune(before: Date): Promise<void>;
+}
+
 export interface PresenceRepository {
   /** This person (by email) is looking at this scope now. */
   touch(scope: string, who: string): Promise<void>;

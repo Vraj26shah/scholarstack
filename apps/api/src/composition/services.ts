@@ -56,9 +56,11 @@ import type {
   PushQueue,
   PushRepository,
   PushSender,
+  RiderLocationRepository,
   SessionMinter,
   SmsVerifier,
   TiffinMarkRepository,
+  WhatsAppLogRepository,
 } from '../domain/campus-ports';
 import type {
   AcademicRepository,
@@ -158,6 +160,10 @@ export interface Ports {
   tiffinMarks: TiffinMarkRepository;
   /** Who has an order screen open (optional: without it every notification is sent). */
   presence?: PresenceRepository;
+  /** Where the person delivering is, while they share it. */
+  riderLocations?: RiderLocationRepository;
+  /** Each call from Meta to the WhatsApp webhook, for the admin's check. */
+  whatsappLog?: WhatsAppLogRepository;
   /** Restaurant fees: rules, the append-only ledger, closed months. */
   fees: FeeRepository;
   signInStrikes: SignInStrikes;
@@ -264,6 +270,7 @@ export function buildServices(p: Ports, config: AppConfig) {
     tiffinMarks: p.tiffinMarks,
     blocks: p.messBlocks,
     chat: p.orderChat,
+    riders: p.riderLocations,
   });
   const chats = new ChatService(
     p.messes,
@@ -293,6 +300,7 @@ export function buildServices(p: Ports, config: AppConfig) {
   const filedCourses = new FiledCourses(p.catalogueReader, p.catalogueWriter);
   const storageIndex = new StorageIndex(p.sources, p.pages);
   return {
+    whatsappLog: p.whatsappLog,
     conversionQueue: p.queue,
     /** The email provider itself, for the admin's health check. */
     mailer: p.mailer,

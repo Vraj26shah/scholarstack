@@ -45,19 +45,22 @@ describe('free phone checks through WhatsApp', () => {
     const before = (await s.call('GET', '/me/phone')).json;
     expect(before).toMatchObject({ available: true, phone: null, whatsapp: { waiting: null } });
 
-    const started = (await s.call('POST', '/me/phone/whatsapp')).json;
+    const started = (await s.call('POST', '/me/phone/whatsapp', { phone: '98765 43210' })).json;
     const waiting = started.whatsapp.waiting;
     expect(waiting.code).toMatch(/^\d{6}$/);
     expect(waiting.link).toBe(
       `https://wa.me/919000000000?text=${encodeURIComponent(`VERIFY ${waiting.code}`)}`,
     );
     // Asking again while it runs shows the same code.
-    expect((await s.call('POST', '/me/phone/whatsapp')).json.whatsapp.waiting.code).toBe(waiting.code);
+    expect(
+      (await s.call('POST', '/me/phone/whatsapp', { phone: '98765 43210' })).json.whatsapp.waiting.code,
+    ).toBe(waiting.code);
 
     expect((await deliver(app, metaBody('919876543210', `VERIFY ${waiting.code}`))).status).toBe(200);
     const after = (await s.call('GET', '/me/phone')).json;
     expect(after.phone).toBe('9876543210');
     expect(after.whatsapp.waiting).toBeNull();
+    expect(waiting.phone).toBe('9876543210');
     // The code works once.
     await deliver(app, metaBody('919111111111', `VERIFY ${waiting.code}`));
     expect((await s.call('GET', '/me/phone')).json.phone).toBe('9876543210');
@@ -67,7 +70,8 @@ describe('free phone checks through WhatsApp', () => {
     const { app, clock } = setupWa();
     const s = new Browser(app);
     await s.signIn('asha.24bce10001@vitbhopal.ac.in');
-    const code = (await s.call('POST', '/me/phone/whatsapp')).json.whatsapp.waiting.code;
+    const code = (await s.call('POST', '/me/phone/whatsapp', { phone: '98765 43210' })).json.whatsapp.waiting
+      .code;
     // No signature, or a wrong one: refused, nothing changes.
     expect((await deliver(app, metaBody('919876543210', `VERIFY ${code}`), false)).status).toBe(401);
     const forged = await app.request('/api/whatsapp/webhook', {
@@ -122,10 +126,71 @@ describe('free phone checks through WhatsApp', () => {
     };
     // Not checked yet: ordering asks for the check first.
     expect((await s.call('POST', `/mess/${slug}/orders`, order)).status).toBe(400);
-    const code = (await s.call('POST', '/me/phone/whatsapp')).json.whatsapp.waiting.code;
+    const code = (await s.call('POST', '/me/phone/whatsapp', { phone: '98765 43210' })).json.whatsapp.waiting
+      .code;
     await deliver(app, metaBody('919876543210', `verify ${code}`));
     const placed = await s.call('POST', `/mess/${slug}/orders`, order);
     expect(placed.status).toBe(200);
     expect(placed.json.phone).toBe('9876543210');
+  });
+
+  it('only a message from the number the student typed counts', async () => {
+    const { app } = setupWa();
+    const s = new Browser(app);
+    await s.signIn('asha.24bce10001@vitbhopal.ac.in');
+    // No number typed: asked for one.
+    expect((await s.call('POST', '/me/phone/whatsapp', {})).status).toBe(400);
+    const code = (await s.call('POST', '/me/phone/whatsapp', { phone: '9876543210' })).json.whatsapp.waiting
+      .code;
+    // Sent from someone else's WhatsApp: not accepted, and the screen is told.
+    await deliver(app, metaBody('919111111111', `VERIFY ${code}`));
+    const st = (await s.call('GET', '/me/phone')).json;
+    expect(st.phone).toBeNull();
+    expect(st.whatsapp.waiting).toMatchObject({ phone: '9876543210', wrongNumber: true });
+    // From the typed number: kept.
+    await deliver(app, metaBody('919876543210', `VERIFY ${code}`));
+    expect((await s.call('GET', '/me/phone')).json.phone).toBe('9876543210');
+  });
+
+  it('a new number gets a new code; too many wrong senders end the code', async () => {
+    const { app } = setupWa();
+    const s = new Browser(app);
+    await s.signIn('asha.24bce10001@vitbhopal.ac.in');
+    const first = (await s.call('POST', '/me/phone/whatsapp', { phone: '9876543210' })).json.whatsapp.waiting;
+    const second = (await s.call('POST', '/me/phone/whatsapp', { phone: '9123456780' })).json.whatsapp
+      .waiting;
+    expect(second.phone).toBe('9123456780');
+    expect(second.code).not.toBe(first.code);
+    for (let i = 0; i < PHONE_OTP.attempts; i++)
+      await deliver(app, metaBody('919111111111', `VERIFY ${second.code}`));
+    expect((await s.call('GET', '/me/phone')).json.whatsapp.waiting).toBeNull();
+    await deliver(app, metaBody('919123456780', `VERIFY ${second.code}`));
+    expect((await s.call('GET', '/me/phone')).json.phone).toBeNull();
+  });
+
+  it('the admin sees what became of each call from Meta (no text, no numbers)', async () => {
+    const { app } = setupWa();
+    const s = new Browser(app);
+    await s.signIn('asha.24bce10001@vitbhopal.ac.in');
+    const code = (await s.call('POST', '/me/phone/whatsapp', { phone: '9876543210' })).json.whatsapp.waiting
+      .code;
+    await app.request('/api/whatsapp/webhook?hub.mode=subscribe&hub.verify_token=hello-meta&hub.challenge=1');
+    await deliver(app, metaBody('919876543210', 'VERIFY 000000'));
+    await deliver(app, metaBody('919111111111', `VERIFY ${code}`));
+    await deliver(app, metaBody('919876543210', `VERIFY ${code}`));
+    await deliver(app, metaBody('919876543210', 'hi'), false);
+    expect((await s.call('GET', '/admin/whatsapp')).status).toBe(403);
+    const admin = new Browser(app);
+    await admin.signIn('admin@vitbhopal.ac.in');
+    const log = (await admin.call('GET', '/admin/whatsapp')).json;
+    expect(log).toMatchObject({ switchedOn: true, appSecretSet: true, verifyTokenSet: true });
+    expect(log.recent.map((r: { outcome: string }) => r.outcome)).toEqual([
+      'bad_signature',
+      'verified',
+      'wrong_number',
+      'unknown_code',
+      'handshake_ok',
+    ]);
+    expect(JSON.stringify(log)).not.toContain('9876543210');
   });
 });

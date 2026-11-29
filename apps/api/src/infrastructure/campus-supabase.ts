@@ -39,10 +39,13 @@ import type {
   PushCounter,
   PushRepository,
   PushSubscriptionRecord,
+  RiderLocationRecord,
+  RiderLocationRepository,
   SettlementRecord,
   TiffinMarkKey,
   TiffinMarkRecord,
   TiffinMarkRepository,
+  WhatsAppLogRepository,
 } from '../domain/campus-ports';
 import { sha256Hex } from './crypto';
 import { type Row, must } from './supabase';
@@ -984,6 +987,62 @@ export class SupabaseTiffinMarks implements TiffinMarkRepository {
 }
 
 /** Who is looking at an order screen right now (rows older than a minute mean nothing). */
+export class SupabaseWhatsAppLog implements WhatsAppLogRepository {
+  constructor(private readonly db: SupabaseClient) {}
+  async add(outcome: string) {
+    must(await this.db.from('whatsapp_webhook_log').insert({ outcome: outcome.slice(0, 40) }));
+  }
+  async recent(limit: number) {
+    const rows = must(
+      await this.db
+        .from('whatsapp_webhook_log')
+        .select('at, outcome')
+        .order('at', { ascending: false })
+        .limit(limit),
+    ) as Row[];
+    return rows.map((r) => ({ at: new Date(r.at as string), outcome: r.outcome as string }));
+  }
+}
+
+export class SupabaseRiderLocations implements RiderLocationRepository {
+  constructor(private readonly db: SupabaseClient) {}
+  async set(loc: RiderLocationRecord) {
+    must(
+      await this.db.from('order_rider_locations').upsert(
+        {
+          order_id: loc.orderId,
+          lat: loc.lat,
+          lng: loc.lng,
+          accuracy: loc.accuracy,
+          at: loc.at.toISOString(),
+        },
+        { onConflict: 'order_id' },
+      ),
+    );
+  }
+  async get(orderId: string) {
+    const rows = must(
+      await this.db.from('order_rider_locations').select('*').eq('order_id', orderId).limit(1),
+    ) as Row[];
+    const r = rows[0];
+    return r
+      ? {
+          orderId: r.order_id as string,
+          lat: Number(r.lat),
+          lng: Number(r.lng),
+          accuracy: Number(r.accuracy ?? 0),
+          at: new Date(r.at as string),
+        }
+      : null;
+  }
+  async clear(orderId: string) {
+    must(await this.db.from('order_rider_locations').delete().eq('order_id', orderId));
+  }
+  async prune(before: Date) {
+    must(await this.db.from('order_rider_locations').delete().lt('at', before.toISOString()));
+  }
+}
+
 export class SupabasePresence implements PresenceRepository {
   constructor(private readonly db: SupabaseClient) {}
   async touch(scope: string, who: string) {

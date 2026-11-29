@@ -292,7 +292,8 @@ export class ApiClient {
   myPhone = () => this.request<PhoneStatusDto>('GET', '/me/phone');
   sendPhoneCode = (phone: string) => this.request<PhoneStatusDto>('POST', '/me/phone/start', { phone });
   /** A one-time code to send from WhatsApp ("VERIFY <code>"): free phone check. */
-  startWhatsAppCheck = () => this.request<PhoneStatusDto>('POST', '/me/phone/whatsapp');
+  startWhatsAppCheck = (phone: string) =>
+    this.request<PhoneStatusDto>('POST', '/me/phone/whatsapp', { phone });
   checkPhoneCode = (phone: string, code: string) =>
     this.request<PhoneStatusDto>('POST', '/me/phone/check', { phone, code });
   adminResetPhone = (email: string) =>

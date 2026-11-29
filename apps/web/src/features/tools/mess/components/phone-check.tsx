@@ -80,7 +80,8 @@ export function PhoneCheck({
     );
 
   // Free check through WhatsApp, when it's set up: no number to type, no SMS.
-  if (status.whatsapp) return <WhatsAppCheck status={status} tried={tried} label={label} />;
+  if (status.whatsapp)
+    return <WhatsAppCheck status={status} tried={tried} label={label} draft={draft} onDraft={onDraft} />;
 
   return (
     <div className="flex flex-col gap-2">
@@ -171,16 +172,32 @@ export function PhoneCheck({
 }
 
 /**
- * Free phone check through WhatsApp: one tap opens WhatsApp with "VERIFY <code>" typed; the student
- * taps Send, and the number they sent it from is kept. The page waits for it on its own.
+ * Free phone check through WhatsApp: the student types their number, one tap opens WhatsApp with
+ * "VERIFY <code>" typed, and they tap Send. Only a message from that same number counts, so the
+ * number kept is the one they typed and really use. The page waits for it on its own.
  */
-function WhatsAppCheck({ status, tried, label }: { status: PhoneStatusDto; tried: boolean; label: string }) {
+function WhatsAppCheck({
+  status,
+  tried,
+  label,
+  draft,
+  onDraft,
+}: {
+  status: PhoneStatusDto;
+  tried: boolean;
+  label: string;
+  draft: string;
+  onDraft: (v: string) => void;
+}) {
   const qc = useQueryClient();
   const waiting = status.whatsapp?.waiting ?? null;
   const left = useCountdown(waiting?.expiresInSeconds ?? 0);
+  const [editing, setEditing] = useState(false);
+  const typed = normaliseMobile(draft);
   const start = useMutation({
-    mutationFn: api.startWhatsAppCheck,
+    mutationFn: () => api.startWhatsAppCheck(typed ?? ''),
     onSuccess: (s) => {
+      setEditing(false);
       qc.setQueryData(['my-phone'], s);
       const link = s.whatsapp?.waiting?.link;
       if (link) openWhatsApp(link);
@@ -199,45 +216,82 @@ function WhatsAppCheck({ status, tried, label }: { status: PhoneStatusDto; tried
     };
   }, [waiting, qc]);
 
+  const live = !!waiting && left > 0 && !editing;
+
   return (
     <div className="flex flex-col gap-2">
       <span className="text-[13px] font-semibold text-ink2">{label}</span>
-      {waiting && left > 0 ? (
+      {live ? (
         <div className="flex flex-col gap-3 rounded-2xl bg-[#e7f8ee] dark:bg-[#10291b] px-4 py-3.5 ring-1 ring-[#25d366]/40">
           <p className="m-0 flex items-center gap-2 text-[15px] font-bold text-ink">
             <span className="size-2.5 rounded-full bg-[#25d366] animate-pulse" aria-hidden="true" />
             Waiting for your WhatsApp message…
           </p>
           <p className="m-0 text-[13.5px] leading-relaxed text-ink2">
-            In WhatsApp, just tap <strong className="text-ink">Send</strong> on the message{' '}
-            <span className="font-mono font-bold text-ink">VERIFY {waiting.code}</span>. This page ticks
+            Send <span className="font-mono font-bold text-ink">VERIFY {waiting.code}</span> from WhatsApp on{' '}
+            <strong className="text-ink tabular-nums">{formatMobile(waiting.phone)}</strong>. This page ticks
             itself when it arrives.
           </p>
+          {waiting.wrongNumber && (
+            <p
+              role="alert"
+              className="m-0 rounded-xl bg-blush/40 px-3 py-2 text-[13px] font-semibold leading-snug text-blush-text"
+            >
+              That message came from a different number. Send it from WhatsApp on{' '}
+              {formatMobile(waiting.phone)}, or change the number below.
+            </p>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="ink" onClick={() => openWhatsApp(waiting.link)}>
               Open WhatsApp again
             </Button>
+            <button
+              type="button"
+              onClick={() => {
+                onDraft(waiting.phone);
+                setEditing(true);
+              }}
+              className="h-10 px-2 text-[13.5px] font-semibold text-ink underline underline-offset-2 bg-transparent border-0 cursor-pointer"
+            >
+              Change number
+            </button>
             <span className="text-[12.5px] text-ink2 tabular-nums">
               Code works for {Math.ceil(left / 60)} more min
             </span>
           </div>
         </div>
       ) : (
-        <button
-          type="button"
-          disabled={start.isPending}
-          onClick={() => start.mutate()}
-          aria-invalid={tried || undefined}
-          className={`flex items-center justify-center gap-2.5 h-12 rounded-2xl bg-[#25d366] text-[#0b2e18] text-[16px] font-extrabold press disabled:opacity-60 ${tried ? 'ring-2 ring-blush-text' : ''}`}
-        >
-          <WhatsAppMark />
-          {start.isPending ? 'Opening WhatsApp…' : waiting ? 'Get a new code' : 'Verify with WhatsApp'}
-        </button>
-      )}
-      {!waiting && (
-        <p className="m-0 text-[12.5px] text-ink2">
-          Free. Opens WhatsApp with the message ready: just tap Send. Your number is checked once and kept.
-        </p>
+        <>
+          <label className="flex items-center gap-2">
+            <span className="text-[15px] font-semibold text-ink">+91</span>
+            <input
+              className={`${field} flex-1 tabular-nums`}
+              value={draft}
+              inputMode="tel"
+              autoComplete="tel-national"
+              maxLength={14}
+              onChange={(e) => onDraft(e.target.value)}
+              placeholder="Your WhatsApp number"
+              aria-label="Your WhatsApp number"
+              aria-invalid={(tried && !typed) || undefined}
+            />
+          </label>
+          <button
+            type="button"
+            disabled={start.isPending || !typed}
+            onClick={() => start.mutate()}
+            aria-invalid={tried || undefined}
+            className={`flex items-center justify-center gap-2.5 h-12 rounded-2xl bg-[#25d366] text-[#0b2e18] text-[16px] font-extrabold press disabled:opacity-50 ${tried ? 'ring-2 ring-blush-text' : ''}`}
+          >
+            <WhatsAppMark />
+            {start.isPending ? 'Opening WhatsApp…' : 'Verify with WhatsApp'}
+          </button>
+          <p className="m-0 text-[12.5px] text-ink2">
+            {draft.trim() && !typed
+              ? 'Type a 10-digit Indian mobile number.'
+              : 'Free. Type the number your WhatsApp is on, then tap Send in WhatsApp. It must come from this number.'}
+          </p>
+        </>
       )}
       {start.error && (
         <p role="alert" className="m-0 text-[14px] text-blush-text">

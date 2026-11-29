@@ -4,6 +4,11 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### WhatsApp check: the typed number must send it, and a log to see what Meta sends (29 Nov)
+- **Number first**: the student types their WhatsApp number, then taps Verify with WhatsApp. Only a "VERIFY <code>" message from that same number counts; a message from another number is refused and the screen says so ("That message came from a different number"). Change number gives a new code. Too many messages from wrong numbers end the code.
+- **Admin check** `GET /api/admin/whatsapp`: whether WhatsApp checks are on, whether the app secret and verify token are set, when Meta last reached the site, and the outcome of the last 30 calls (handshake_ok, bad_signature, verified, wrong_number, unknown_code, expired, no_text_message). Outcome words only: no message text, no numbers. Table `whatsapp_webhook_log` (migration `20261129000300`).
+- **Live delivery tracking (server side, screens next)**: `order_rider_locations` (one row per order, deleted when the order leaves "ready" and by the cron after 3 hours); `POST/DELETE /api/owner/orders/:id/location` for the person delivering, `GET /api/me/mess-orders/:id/rider` for the student of that order.
+
 ### Verify your number with WhatsApp anywhere, and before ordering (29 Nov)
 - **Me tab → Mobile number** and an Account page section: verify free with WhatsApp any time; the row shows the number with ✓ Verified once done.
 - **Cart**: while the number isn't verified, the button reads "Verify your number to order" and takes you to the WhatsApp step; the order goes through only after that (the server already refused unverified orders; its message now names WhatsApp).

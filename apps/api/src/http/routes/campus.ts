@@ -30,6 +30,7 @@ import {
   TiffinMarkBody,
   partnerLoginSchema,
   partnerSetPinSchema,
+  riderLocationSchema,
 } from '@ss/contracts';
 import { type Context, Hono } from 'hono';
 import { fail } from '../../application/errors';
@@ -218,6 +219,13 @@ campusRoutes.post('/me/mess-orders/:id/cancel', async (c) => {
   return c.json(await c.get('container').orders.cancel(principal, c.req.param('id')));
 });
 
+/** Where the student's delivery is now (null when it isn't being shared). */
+campusRoutes.get('/me/mess-orders/:id/rider', async (c) => {
+  const { principal } = await requireLive(c);
+  c.header('Cache-Control', 'no-store');
+  return c.json({ rider: await c.get('container').orders.riderFor(principal, c.req.param('id')) });
+});
+
 /** The student paid a pay-first order by UPI: the restaurant is told to check. */
 campusRoutes.post('/me/mess-orders/:id/paid', async (c) => {
   const { principal } = await requireLive(c);
@@ -351,6 +359,25 @@ campusRoutes.put('/owner/orders/:id', async (c) => {
   const k = c.get('container');
   return c.json(
     await k.orders.setStatus(principal, await k.account.isAdmin(principal), c.req.param('id'), status, note),
+  );
+});
+
+/** Whoever is delivering shares where they are (every few seconds while on the way). */
+campusRoutes.post('/owner/orders/:id/location', async (c) => {
+  const { principal } = await requireLive(c);
+  const k = c.get('container');
+  const loc = riderLocationSchema.parse(await c.req.json());
+  return c.json(
+    await k.orders.shareLocation(principal, await k.account.isAdmin(principal), c.req.param('id'), loc),
+  );
+});
+
+/** They stopped sharing. */
+campusRoutes.delete('/owner/orders/:id/location', async (c) => {
+  const { principal } = await requireLive(c);
+  const k = c.get('container');
+  return c.json(
+    await k.orders.stopLocation(principal, await k.account.isAdmin(principal), c.req.param('id')),
   );
 });
 
@@ -725,13 +752,17 @@ campusRoutes.post('/partner/set-pin', async (c) => {
 campusRoutes.post('/me/phone/whatsapp', async (c) => {
   const { principal } = await requireLive(c);
   await throttle(c, 'phone-whatsapp', principal.userId);
-  return c.json(await c.get('container').phones.startWhatsApp(principal.userId));
+  const body = (await c.req.json().catch(() => ({}))) as { phone?: unknown };
+  const phone = typeof body.phone === 'string' ? body.phone.slice(0, 20) : '';
+  return c.json(await c.get('container').phones.startWhatsApp(principal.userId, phone));
 });
 
 /** Meta's one-time handshake when the webhook is set up (echo the challenge if the token matches). */
-campusRoutes.get('/whatsapp/webhook', (c) => {
-  const token = c.get('container').config.whatsappVerifyToken ?? '';
+campusRoutes.get('/whatsapp/webhook', async (c) => {
+  const k = c.get('container');
+  const token = k.config.whatsappVerifyToken ?? '';
   const ok = c.req.query('hub.mode') === 'subscribe' && !!token && c.req.query('hub.verify_token') === token;
+  await k.whatsappLog?.add(ok ? 'handshake_ok' : 'handshake_refused').catch(() => {});
   return ok ? c.text(c.req.query('hub.challenge') ?? '') : c.text('Forbidden', 403);
 });
 
@@ -741,15 +772,24 @@ campusRoutes.post('/whatsapp/webhook', async (c) => {
   const raw = await c.req.text();
   if (
     !(await whatsappSignatureOk(k.config.whatsappAppSecret ?? '', raw, c.req.header('x-hub-signature-256')))
-  )
+  ) {
+    await k.whatsappLog?.add(k.config.whatsappAppSecret ? 'bad_signature' : 'no_app_secret').catch(() => {});
     return c.text('Bad signature', 401);
+  }
   let body: unknown = null;
   try {
     body = JSON.parse(raw);
   } catch {
+    await k.whatsappLog?.add('not_json').catch(() => {});
     return c.text('ok');
   }
-  for (const m of whatsappTexts(body)) await k.phones.receiveWhatsApp(m.from, m.text).catch(() => false);
+  const texts = whatsappTexts(body);
+  // Meta also posts delivery receipts (sent, read) with no message in them.
+  if (!texts.length) await k.whatsappLog?.add('no_text_message').catch(() => {});
+  for (const m of texts) {
+    const outcome = await k.phones.receiveWhatsApp(m.from, m.text).catch(() => 'error');
+    await k.whatsappLog?.add(outcome).catch(() => {});
+  }
   // Always 200: Meta retries anything else, and a sender learns nothing either way.
   return c.text('ok');
 });

@@ -36,6 +36,7 @@ import type { StorageMapService } from '../application/storage-map';
 import type { StorageTreeService } from '../application/storage-tree';
 import type { SupportDeskService } from '../application/support/support-desk-service';
 import type { SupportService } from '../application/support/support-service';
+import type { WhatsAppLogRepository } from '../domain/campus-ports';
 import type { OutgoingEmail } from '../domain/entities';
 import type { ConversionQueue, DatabaseHousekeeping } from '../domain/ports';
 import type { AuthVerifier, CourseUpdateSource, Mailer, RateLimiter, SignInStrikes } from '../domain/ports';
@@ -78,6 +79,8 @@ export interface Container {
   fees: FeeService;
   /** Students' mobile numbers, checked once with an SMS code. */
   phones: PhoneService;
+  /** Each call from Meta to the WhatsApp webhook, for the admin check. */
+  whatsappLog?: WhatsAppLogRepository;
   partnerLogin: PartnerLoginService;
   /** Admin's look at the apps and restaurants. */
   appsSummary: () => Promise<AppsSummaryDto>;

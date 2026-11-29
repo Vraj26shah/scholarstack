@@ -517,11 +517,20 @@ export interface PhoneStatusDto {
   /** A code sent and not yet used. */
   pending: { phone: string; resendInSeconds: number; expiresInSeconds: number } | null;
   /**
-   * Free check through WhatsApp (null when it isn't set up): the student sends "VERIFY <code>" to
-   * the site's WhatsApp number and the number they sent from is the one kept. `waiting` is the code
-   * they were given and the link that opens WhatsApp with the message typed.
+   * Free check through WhatsApp (null when it isn't set up): the student types their number, then
+   * sends "VERIFY <code>" from WhatsApp on that same number. `waiting` is the code, the number it's
+   * for, the link that opens WhatsApp with the message typed, and whether a message came from a
+   * different number (not accepted).
    */
-  whatsapp: { waiting: { code: string; link: string; expiresInSeconds: number } | null } | null;
+  whatsapp: {
+    waiting: {
+      code: string;
+      phone: string;
+      link: string;
+      expiresInSeconds: number;
+      wrongNumber: boolean;
+    } | null;
+  } | null;
 }
 
 // ── Tiffin (monthly meal plans) ──────────────────────────────────────────────
@@ -958,6 +967,30 @@ export interface ChatReportDto {
 }
 
 /** A restaurant's typical time to answer: half of its answers came faster than this. */
+// ── Live delivery tracking ──
+
+/** The phone of whoever is delivering, while they share it. */
+export const riderLocationSchema = z.object({
+  lat: z.number().min(-90).max(90),
+  lng: z.number().min(-180).max(180),
+  accuracy: z.number().min(0).max(100_000).default(0),
+});
+export type RiderLocationInput = z.infer<typeof riderLocationSchema>;
+
+/** Where the delivery is now (null: not shared, or not heard from for a while). */
+export interface RiderLocationDto {
+  lat: number;
+  lng: number;
+  accuracy: number;
+  /** ISO time of the last update. */
+  at: string;
+  /** Seconds since that update. */
+  ageSeconds: number;
+}
+
+/** A shared location older than this is treated as lost (the phone went quiet). */
+export const RIDER_STALE_SECONDS = 180;
+
 export interface ReplyTimeDto {
   minutes: number | null;
   samples: number;

@@ -80,6 +80,21 @@ async function requireAdmin(c: Context<AppEnv>) {
   return live;
 }
 
+// ── WhatsApp check: is Meta reaching us? ──
+
+adminRoutes.get('/admin/whatsapp', async (c) => {
+  await requireAdmin(c);
+  const k = c.get('container');
+  const recent = (await k.whatsappLog?.recent(30).catch(() => [])) ?? [];
+  return c.json({
+    switchedOn: k.phones.whatsapp,
+    appSecretSet: !!k.config.whatsappAppSecret,
+    verifyTokenSet: !!k.config.whatsappVerifyToken,
+    lastFromMeta: recent[0]?.at.toISOString() ?? null,
+    recent: recent.map((r) => ({ at: r.at.toISOString(), outcome: r.outcome })),
+  });
+});
+
 // ── Contested handovers and "didn't collect" marks ──
 
 adminRoutes.get('/admin/disputes', async (c) => {

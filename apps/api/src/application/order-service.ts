@@ -11,13 +11,17 @@ import {
   type MessOrderDto,
   type MessOrderStatus,
   NO_SHOW,
+  OPEN_MESS_ORDER,
   type OrderStandingDto,
   type OwnedMessDto,
   type OwnerCustomerDetailDto,
   type OwnerCustomerDto,
   type OwnerMessInput,
   type PlaceMessOrderInput,
+  RIDER_STALE_SECONDS,
   type ReplyTimeDto,
+  type RiderLocationDto,
+  type RiderLocationInput,
   TIFFIN_MAKEUP_DAYS,
   TIFFIN_MEALS,
   TIFFIN_START_WITHIN_DAYS,
@@ -46,6 +50,7 @@ import type {
   MessRepository,
   MessViewRepository,
   OrderChatRepository,
+  RiderLocationRepository,
   TiffinMarkRecord,
   TiffinMarkRepository,
 } from '../domain/campus-ports';
@@ -228,6 +233,8 @@ export interface OrderExtras {
   tiffinMarks?: TiffinMarkRepository;
   /** Restaurant fees: written when an order is accepted. */
   fees?: FeeService;
+  /** Live delivery tracking: where whoever is delivering is, while they share it. */
+  riders?: RiderLocationRepository;
 }
 
 /** Orders from students to restaurants for day scholars, and the owner's side of them. */
@@ -265,6 +272,7 @@ export class OrderService {
     if (!this.events) return 0;
     const now = this.clock.now().getTime();
     await this.events.prunePresence();
+    await this.extras.riders?.prune(new Date(now - 3 * 3600_000)).catch(() => {});
     await this.extras.fees?.reconcile().catch(() => 0);
     const waiting = await this.orders.listPlacedBefore(new Date(now - 2.5 * 60_000), 100);
     const after = await this.swept(waiting);
@@ -1654,6 +1662,58 @@ export class OrderService {
     const mess = await this.messes.find(order.messSlug);
     if (mess) await this.events?.statusChanged(saved, mess, 'student');
     return toDto(saved, mess ?? '', 'student', await this.topic(saved), this.clock.now());
+  }
+
+  // ── Live delivery tracking ──
+
+  /**
+   * Whoever delivers an order shares where they are: only for a delivery that's ready (on its
+   * way), and only the restaurant's own staff. Kept for that order alone, gone once it's handed over.
+   */
+  async shareLocation(p: Principal, admin: boolean, id: string, loc: RiderLocationInput) {
+    const order = await this.orders.find(id);
+    if (!order) throw fail.notFound('That order');
+    await this.ownedMess(p, admin, order.messSlug);
+    if (!this.extras.riders) throw fail.badRequest('Live tracking isn’t set up yet.');
+    if (order.mode !== 'delivery' || order.tiffin) throw fail.badRequest('Only deliveries can be tracked.');
+    if (order.status !== 'ready') throw fail.badRequest('Mark it ready first, then start the delivery.');
+    const first = !(await this.extras.riders.get(id));
+    await this.extras.riders.set({
+      orderId: id,
+      lat: loc.lat,
+      lng: loc.lng,
+      accuracy: Math.round(loc.accuracy),
+      at: this.clock.now(),
+    });
+    if (first)
+      await this.events
+        ?.system(order, 'Your order is on its way: follow it live on the map.')
+        .catch(() => {});
+    return { ok: true };
+  }
+
+  /** The delivery person stopped sharing (or the order was handed over). */
+  async stopLocation(p: Principal, admin: boolean, id: string) {
+    const order = await this.orders.find(id);
+    if (!order) throw fail.notFound('That order');
+    await this.ownedMess(p, admin, order.messSlug);
+    await this.extras.riders?.clear(id);
+    return { ok: true };
+  }
+
+  /** The student's own delivery, while it's on its way and the location is fresh. */
+  async riderFor(p: Principal, id: string): Promise<RiderLocationDto | null> {
+    const order = await this.orders.find(id);
+    if (!order || order.userId !== p.userId) throw fail.notFound('That order');
+    if (order.status !== 'ready' || order.mode !== 'delivery') {
+      if (!OPEN_MESS_ORDER.includes(order.status)) await this.extras.riders?.clear(id).catch(() => {});
+      return null;
+    }
+    const loc = await this.extras.riders?.get(id);
+    if (!loc) return null;
+    const age = Math.max(0, Math.round((this.clock.now().getTime() - loc.at.getTime()) / 1000));
+    if (age > RIDER_STALE_SECONDS) return null;
+    return { lat: loc.lat, lng: loc.lng, accuracy: loc.accuracy, at: loc.at.toISOString(), ageSeconds: age };
   }
 
   /** The student says they paid by UPI: the restaurant is told to check and accept. */

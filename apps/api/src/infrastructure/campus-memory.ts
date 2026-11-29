@@ -38,10 +38,14 @@ import {
   type PushCounter,
   type PushRepository,
   type PushSubscriptionRecord,
+  type RiderLocationRecord,
+  type RiderLocationRepository,
   type SettlementRecord,
   type TiffinMarkKey,
   type TiffinMarkRecord,
   type TiffinMarkRepository,
+  type WhatsAppLogRecord,
+  type WhatsAppLogRepository,
 } from '../domain/campus-ports';
 
 let seq = 0;
@@ -424,6 +428,34 @@ export class MemoryTiffinMarks implements TiffinMarkRepository {
     return [...this.rows.values()]
       .filter((r) => r.confirm === 'no' && r.day >= sinceDay)
       .map((r) => ({ ...r }));
+  }
+}
+
+export class MemoryWhatsAppLog implements WhatsAppLogRepository {
+  readonly rows: WhatsAppLogRecord[] = [];
+  constructor(private readonly now: () => Date = () => new Date()) {}
+  async add(outcome: string) {
+    this.rows.unshift({ at: this.now(), outcome: outcome.slice(0, 40) });
+    this.rows.length = Math.min(this.rows.length, 200);
+  }
+  async recent(limit: number) {
+    return this.rows.slice(0, limit);
+  }
+}
+
+export class MemoryRiderLocations implements RiderLocationRepository {
+  readonly rows = new Map<string, RiderLocationRecord>();
+  async set(loc: RiderLocationRecord) {
+    this.rows.set(loc.orderId, { ...loc });
+  }
+  async get(orderId: string) {
+    return this.rows.get(orderId) ?? null;
+  }
+  async clear(orderId: string) {
+    this.rows.delete(orderId);
+  }
+  async prune(before: Date) {
+    for (const [k, v] of this.rows) if (v.at < before) this.rows.delete(k);
   }
 }
 
