@@ -421,6 +421,8 @@ export interface MeDto {
   maxDevices: number;
   /** Admins: removing a device signs it out at once, with no three-day wait. */
   instantDeviceRemoval: boolean;
+  /** Students: the one free switch is still there (the first device signed out goes at once). */
+  freeSwitch: boolean;
   /** Header buttons, sent with the account so the header draws once and nothing shifts. */
   nav?: { owner: boolean; orders: boolean };
 }

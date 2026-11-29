@@ -4,17 +4,18 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError, api } from '../../lib/api';
 import { authGateway } from '../../lib/auth';
+import { useBackHandler } from '../../lib/back-button';
 import { nativePush } from '../../lib/native-push';
 import { useSession } from '../../lib/session';
 import { LogoMark, Wordmark } from '../../shared/ui/brand';
 import { CodeBoxes } from '../../shared/ui/code-boxes';
 import { Spinner } from '../../shared/ui/feedback';
-import { Bowl, Calculator, Check, Toolbox } from '../../shared/ui/icons';
+import { Bowl, Calculator, Check, ChevronLeft, Toolbox } from '../../shared/ui/icons';
 import { useSectionSwipe } from '../../shared/ui/swipe';
 import { useAccountAlerts } from '../chat/alerts';
 import { type TextKey, setLang, useT } from './i18n';
 import { PartnerMenu } from './partner-menu';
-import { PartnerMore } from './partner-more';
+import { PartnerMore, morePageLabel } from './partner-more';
 import { PartnerOrders } from './partner-orders';
 import { PartnerSales } from './partner-sales';
 
@@ -144,6 +145,19 @@ function Signed() {
   const go = (k: Tab) => setParams(k === 'orders' ? {} : { tab: k }, { replace: true });
   const [picked, setPicked] = useState<string | null>(null);
   const messes = q.data ?? [];
+  // Back, on screen and on the phone's Back key: a More page goes back to More, any other tab goes
+  // back to Orders, and from Orders the phone's Back key leaves the app (it keeps running).
+  const morePage = tab === 'more' ? morePageLabel(params.get('page')) : null;
+  const back = morePage
+    ? () => setParams({ tab: 'more' }, { replace: true })
+    : tab !== 'orders'
+      ? () => go('orders')
+      : null;
+  useBackHandler(messes.length > 0, () => {
+    if (!back) return 'exit';
+    back();
+    return true;
+  });
   // Swipe sideways between the four tabs, like the student app. Not inside a More page (its
   // forms), and the Menu tab turns it off while prices are being changed (data-no-swipe).
   const keys = TABS.map((x) => x.key);
@@ -219,10 +233,30 @@ function Signed() {
       >
         <div className="flex items-center justify-between gap-3 max-w-[720px] mx-auto h-16">
           <div className="min-w-0 flex items-center gap-2.5">
-            <span className="grid place-items-center size-9 flex-none rounded-xl bg-white/10 ring-1 ring-white/15">
-              <LogoMark size={22} onDark />
-            </span>
-            {messes.length > 1 ? (
+            {back ? (
+              <button
+                type="button"
+                onClick={back}
+                aria-label={t('back')}
+                className="grid place-items-center size-10 -ml-1 flex-none rounded-full bg-white/10 ring-1 ring-white/15 text-white press"
+              >
+                <ChevronLeft size={24} strokeWidth={2.4} />
+              </button>
+            ) : (
+              <span className="grid place-items-center size-9 flex-none rounded-xl bg-white/10 ring-1 ring-white/15">
+                <LogoMark size={22} onDark />
+              </span>
+            )}
+            {back ? (
+              <span className="min-w-0 flex flex-col">
+                <h1 className="m-0 text-[17.5px] font-extrabold leading-tight tracking-[-0.01em] truncate">
+                  {morePage ? t(morePage) : t(TABS.find((x) => x.key === tab)!.label)}
+                </h1>
+                <span className="text-[11.5px] font-medium text-mist leading-tight truncate">
+                  {mess.name}
+                </span>
+              </span>
+            ) : messes.length > 1 ? (
               <select
                 value={mess.slug}
                 onChange={(e) => setPicked(e.target.value)}
@@ -484,6 +518,33 @@ function PartnerSignIn({
     }
   };
 
+  // One step back: confirm → new PIN → setup code → PIN (or the number). From the first step the
+  // phone's Back leaves the app.
+  const prevStep: Step | null =
+    step === 'confirmPin'
+      ? 'newPin'
+      : step === 'newPin'
+        ? 'code'
+        : step === 'code'
+          ? remembered
+            ? 'pin'
+            : 'phone'
+          : null;
+  const stepBack = () => {
+    if (!prevStep) return;
+    if (prevStep === 'newPin') setFirst('');
+    if (prevStep === 'code' || prevStep === 'pin' || prevStep === 'phone') {
+      setCode('');
+      setFirst('');
+    }
+    go(prevStep);
+  };
+  useBackHandler(true, () => {
+    if (!prevStep || busy) return 'exit';
+    stepBack();
+    return true;
+  });
+
   const title =
     step === 'phone'
       ? t('signInTitle')
@@ -499,7 +560,19 @@ function PartnerSignIn({
     <Frame>
       <div className="flex-1 w-full max-w-[460px] mx-auto px-5 pt-[max(24px,env(safe-area-inset-top))] pb-10 flex flex-col gap-7">
         <div className="flex items-center justify-between">
-          <Brand />
+          {prevStep ? (
+            <button
+              type="button"
+              onClick={stepBack}
+              disabled={busy}
+              aria-label={t('back')}
+              className="-ml-2 inline-flex items-center gap-1 h-11 pl-1 pr-3 rounded-full text-[16px] font-bold text-ink hover:bg-sunk press"
+            >
+              <ChevronLeft size={24} strokeWidth={2.4} /> {t('back')}
+            </button>
+          ) : (
+            <Brand />
+          )}
           <LangSwitch />
         </div>
         <div className="flex flex-col gap-2 pt-4">

@@ -159,6 +159,7 @@ const toDevice = (r: Row): Device => ({
   lastSeenAt: new Date(r.last_seen_at as string),
   revokedAt: r.revoked_at ? new Date(r.revoked_at as string) : null,
   phoneHash: (r.phone_hash as string | null) ?? null,
+  signedOutAt: r.signed_out_at ? new Date(r.signed_out_at as string) : null,
 });
 
 const toOrder = (r: Row): Order => ({
@@ -950,13 +951,32 @@ export class SupabaseDevices implements DeviceRepository {
   async cancelRemoval(deviceId: string) {
     must(await this.db.from('devices').update({ revoked_at: null }).eq('id', deviceId));
   }
-  async revoke(deviceId: string) {
+  async usedFreeSwitch(userId: string) {
+    if (!isUuid(userId)) return false;
+    const rows = must(
+      await this.db.from('devices').select('id').eq('user_id', userId).eq('free_switch', true).limit(1),
+    ) as unknown[];
+    return rows.length > 0;
+  }
+  async setSignedOut(deviceId: string, at: Date | null) {
+    if (!isUuid(deviceId)) return;
+    must(
+      await this.db
+        .from('devices')
+        .update({ signed_out_at: at ? at.toISOString() : null })
+        .eq('id', deviceId),
+    );
+  }
+  async revoke(deviceId: string, freeSwitch = false) {
     // A second in the past, so the database's own device-limit check (revoked_at > now()) never
     // still counts it when a new device is registered straight after.
     must(
       await this.db
         .from('devices')
-        .update({ revoked_at: new Date(Date.now() - 1000).toISOString() })
+        .update({
+          revoked_at: new Date(Date.now() - 1000).toISOString(),
+          ...(freeSwitch ? { free_switch: true } : {}),
+        })
         .eq('id', deviceId),
     );
   }

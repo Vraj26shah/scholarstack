@@ -16,7 +16,12 @@ export function newHandoverSecret(): string {
 
 /** What a code is for: the order itself, or one tiffin meal (a make-up names the day it makes up). */
 export const ORDER_SCOPE = 'order';
+/** The restaurant's own code for an order (the student types it at the counter). */
+export const RESTAURANT_SCOPE = 'restaurant';
 export const mealScope = (day: string, meal: string, makeupFor = '') => `meal|${day}|${meal}|${makeupFor}`;
+/** The restaurant's own code for one tiffin meal (the student types it when the tiffin arrives). */
+export const restaurantMealScope = (day: string, meal: string, makeupFor = '') =>
+  `${RESTAURANT_SCOPE}|${mealScope(day, meal, makeupFor)}`;
 
 /** Two rounds of a 32-bit mix (murmur3's finaliser over FNV-1a): fine for 4 digits from a secret. */
 function mix(s: string, seed: number): number {
@@ -43,6 +48,9 @@ export function handoverCode(secret: string, scope: string): string {
 /** Wrong codes typed today on this order (the count starts again each campus day). */
 export const triesToday = (o: MessOrderRecord, today: string) =>
   o.chat.handoverTriesOn === today ? o.chat.handoverTries : 0;
+/** Wrong restaurant codes the student typed today on this order. */
+export const studentTriesToday = (o: MessOrderRecord, today: string) =>
+  o.chat.studentTriesOn === today ? o.chat.studentTries : 0;
 
 const HOUR = 3600_000;
 const MIN = 60_000;

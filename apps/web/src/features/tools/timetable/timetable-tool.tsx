@@ -135,7 +135,10 @@ export default function TimetableTool({
         lead="Tap your slots or type them (A1, B2…), name the course, and get a clash-free week. Download it as a PDF, put it in your calendar, or share it with friends."
         aside={
           <div className="flex flex-col gap-2.5 print:hidden w-full sm:w-auto">
-            <div className="grid grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2">
+            {/* Phones: the export buttons only appear once there is a timetable to export. */}
+            <div
+              className={`${courses.length ? 'grid' : 'hidden sm:flex'} grid-cols-2 sm:flex sm:flex-wrap sm:items-center gap-2`}
+            >
               {primary && (
                 <button
                   type="button"
@@ -175,7 +178,7 @@ export default function TimetableTool({
             <div className="flex flex-wrap items-center gap-3">
               {courses.some((c) => !c.tentative) && <ClassReminderSwitch />}
               {!courses.length && (
-                <span className="text-[13px] text-ink2">
+                <span className="hidden sm:inline text-[13px] text-ink2">
                   Add a course first, then download, print or share your timetable.
                 </span>
               )}

@@ -61,6 +61,19 @@ meRoutes.delete('/me/devices/:id', async (c) => {
   return c.json(await container.account.me(principal, deviceId));
 });
 
+/** Before picking a device to sign out: is the student's one free (instant) switch still there? */
+meRoutes.get('/me/device-switch', async (c) => {
+  const principal = await authenticate(c);
+  return c.json(await c.get('container').account.switchInfo(principal));
+});
+
+/** Signing out on this device: the app lets go of the phone, so anyone can sign in on it next. */
+meRoutes.post('/me/sign-out', async (c) => {
+  const principal = await authenticate(c);
+  await c.get('container').account.signedOutHere(principal, await cookieDeviceId(c));
+  return c.json({ ok: true });
+});
+
 meRoutes.post('/me/devices/:id/cancel-removal', async (c) => {
   const principal = await authenticate(c);
   await throttle(c, 'devices', principal.userId);

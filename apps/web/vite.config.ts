@@ -41,8 +41,29 @@ const sourceMaps = (): Plugin[] =>
  */
 const neutral = (name: string) => name.replace(/sentry/gi, 'mon');
 
+/**
+ * /precache.json: every built file a student can need, so the offline cache (public/sw.js) saves
+ * them all in the background after the first visit and the apps open with no network. The admin
+ * pages are left out (students never load them).
+ */
+const precacheList = (): Plugin => ({
+  name: 'ss-precache-list',
+  apply: 'build',
+  generateBundle(_options, bundle) {
+    const files = Object.keys(bundle)
+      .filter((f) => f.startsWith('assets/') && !f.endsWith('.map') && !/^assets\/admin-/.test(f))
+      .map((f) => `/${f}`)
+      .sort();
+    this.emitFile({
+      type: 'asset',
+      fileName: 'precache.json',
+      source: JSON.stringify({ build: BUILD_ID, files }),
+    });
+  },
+});
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), versionFile(), ...sourceMaps()],
+  plugins: [react(), tailwindcss(), versionFile(), precacheList(), ...sourceMaps()],
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
   // Read VITE_* from the repo root .env (written by `pnpm env:sync`) as well as this folder.
   envDir: '.',

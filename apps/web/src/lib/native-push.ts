@@ -203,7 +203,7 @@ export function protectScreen(on: boolean) {
 /**
  * The apps' splash. The native one (navy and the logo) hands over to the animated one in
  * index.html as soon as the page shows. Once the app knows who is signed in, and the opening has
- * played (about 1.7 s), it plays backwards: the line, tagline and name leave in reverse order, then
+ * played (about 1.25 s), it plays backwards: the line, tagline and name leave in reverse order, then
  * the navy folds into the header (the student app's logo tile, the Partner app's header bar) while
  * the logo flies into the header's logo, so the splash becomes the header. Without a header on the
  * screen (sign-in, a loading screen) it simply fades.
@@ -221,7 +221,9 @@ export function hideSplash() {
   const el = document.getElementById('ss-splash');
   if (!el) return;
   const started = (window as unknown as { __ssSplashAt?: number }).__ssSplashAt ?? Date.now();
-  const wait = Math.max(0, 1700 - (Date.now() - started));
+  // Built from nothing (apps 1.0.6+) takes a little longer than carrying the native logo on.
+  const full = 'appSplashBuild' in document.documentElement.dataset ? 1950 : 1250;
+  const wait = Math.max(0, full - (Date.now() - started));
   const done = () => {
     el.remove();
     delete document.documentElement.dataset.appSplash;
@@ -269,7 +271,7 @@ export function hideSplash() {
     const stage = q<HTMLElement>('.ss-stage');
     const logo = target?.querySelector<SVGSVGElement>('svg.logo-mark') ?? null;
     if (!target || !mark || !stage || !logo) {
-      // No header to fold into: the bars fan out once more as everything fades.
+      // No header to fold into: everything fades.
       el!
         .animate([{ opacity: 1 }, { opacity: 0 }], {
           duration: 380,

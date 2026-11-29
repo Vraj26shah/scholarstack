@@ -75,3 +75,15 @@ export async function pay(b: Browser, body: Record<string, string>) {
     signature: p.json.signature,
   });
 }
+
+/**
+ * This student has already used their one free device switch (an old device signed out at once,
+ * long ago), so the next switch follows the three-day rule.
+ */
+export async function spendFreeSwitch(env: ReturnType<typeof setup>['env'], email: string) {
+  const b = new Browser(createApp(() => env.container));
+  const me = await b.signIn(email, 'Old phone');
+  const id = me.json.devices.find((d: { label: string }) => d.label === 'Old phone').id as string;
+  const d = env.db.devices.get(id)!;
+  env.db.devices.set(id, { ...d, revokedAt: new Date(0), freeSwitch: true });
+}

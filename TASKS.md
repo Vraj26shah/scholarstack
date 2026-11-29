@@ -4,6 +4,12 @@ Status as of 23 Oct 2026 (v0.7.0). **Me** = built here. **You** = an account ste
 Everything marked done is covered by an automated test (see QA_REPORT.md).
 
 ## Done
+- [x] 0.54.0 · Fix: app sign-in after sign-out (phone let go on sign-out); one instant device switch, then three days, explained on the sign-in screen and in Account; works offline (whole site cached, saved account, saved menus); APKs 1.0.6 rebuilt
+- [ ] 0.54.0 · **You:** deploy for migration `20261129000200_device_free_switch`
+- [x] 0.53.0 · Two-way handover codes (student's or restaurant's, orders and tiffin meals), no cancelling once ready, cart screen with Back and a fixed Confirm button, splash built from nothing (APKs 1.0.6 rebuilt), shorter tool header on phones
+- [ ] 0.53.0 · **You:** deploy for migration `20261129000100_restaurant_handover_code`; tell owners: "show your code, or type the student's"
+- [x] 0.52.0 · Fix: status alerts skipped while any page was open (presence only from the orders screens); phone Back key in both apps; back arrow on every Partner screen; apps 1.0.6 with update card; splash continues from the native logo; tools tidier on phones; marketing folder removed
+- [ ] 0.52.0 · **You:** deploy (push to main); then send owners and students the 1.0.6 APK (or let the in-app card do it); back up apps/mobile-config/apk/*-1.0.6.apk
 - [x] 0.51.0 · Fix: tool, app, contribute and restaurant link previews now reach crawlers (run_worker_first); sitemap.xml + robots.txt; Admin › Insights › Students › Who comes back (by signup week)
 - [ ] 0.51.0 · **You:** apply `20261128000100_retention.sql` to live Supabase (`pnpm ops db:apply`), deploy, then submit `/sitemap.xml` in Google Search Console
 - [x] 0.50.0 · Marketing: own link-preview card for each tool page, class reminders at the top of the Timetable maker, tagged share links counted in Admin › Insights › Where people come from (visits + sign-ins per group/post), link maker

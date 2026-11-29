@@ -6,7 +6,15 @@ import { deviceLabel } from './device-label';
 import { featureSwitches } from './feature-switches';
 import { phoneKey } from './native-push';
 
-export type SessionStatus = 'loading' | 'unavailable' | 'signed-out' | 'ready' | 'replaced' | 'device-limit';
+export type SessionStatus =
+  | 'loading'
+  | 'unavailable'
+  | 'signed-out'
+  | 'ready'
+  | 'replaced'
+  | 'device-limit'
+  /** The app on this phone is still signed in to another student's account. */
+  | 'phone-in-use';
 
 export type SessionReplacementReason = 'newer-sign-in' | 'device-check' | null;
 
@@ -15,6 +23,8 @@ interface SessionState {
   me: MeDto | null;
   blockingDevices: DeviceDto[];
   replacedReason: SessionReplacementReason;
+  /** No connection: the account shown is the one saved on this device, and pages show what they kept. */
+  offline: boolean;
   bootstrap(): Promise<void>;
   /** After an explicit sign-in (or "sign in again here"): claim this device. */
   claim(): Promise<void>;
@@ -58,6 +68,36 @@ async function rememberClaim() {
 }
 let bootstrapInFlight: Promise<void> | null = null;
 
+/**
+ * The account as it was last seen on this device, so a signed-in student without a connection
+ * still gets their app (tools, timetable, saved menus) instead of a "can't reach us" screen. Only
+ * what the header and screens need; it is dropped on sign-out.
+ */
+const ME_KEY = 'ss_me_offline';
+function saveMe(me: MeDto) {
+  try {
+    localStorage.setItem(ME_KEY, JSON.stringify(me));
+  } catch {
+    // storage blocked: no offline account
+  }
+}
+function savedMe(email: string | null): MeDto | null {
+  try {
+    const me = JSON.parse(localStorage.getItem(ME_KEY) ?? 'null') as MeDto | null;
+    return me && typeof me.id === 'string' && (!email || me.email === email) ? me : null;
+  } catch {
+    return null;
+  }
+}
+const forgetMe = () => {
+  try {
+    localStorage.removeItem(ME_KEY);
+  } catch {
+    // ignore
+  }
+};
+const isOffline = (e: unknown) => e instanceof ApiError && e.code === 'NETWORK';
+
 type Set = (s: Partial<SessionState>) => void;
 
 async function claimDevice(set: Set): Promise<void> {
@@ -66,11 +106,13 @@ async function claimDevice(set: Set): Promise<void> {
     await rememberClaim();
     // Verify the browser accepted the HttpOnly device cookie before treating sign-in as complete.
     const me = await api.me();
-    set({ status: 'ready', me, blockingDevices: [], replacedReason: null });
+    saveMe(me);
+    set({ status: 'ready', me, blockingDevices: [], replacedReason: null, offline: false });
   } catch (e) {
     if (e instanceof ApiError && e.code === 'DEVICE_LIMIT') {
       return set({ status: 'device-limit', blockingDevices: (e.details as DeviceDto[]) ?? [] });
     }
+    if (e instanceof ApiError && e.code === 'PHONE_IN_USE') return set({ status: 'phone-in-use' });
     throw e;
   }
 }
@@ -80,11 +122,13 @@ export const useSession = create<SessionState>((set, get) => ({
   me: null,
   blockingDevices: [],
   replacedReason: null,
+  offline: false,
 
   bootstrap() {
     if (bootstrapInFlight) return bootstrapInFlight;
-    // Show account checking while a fresh bootstrap is in progress.
-    set({ status: 'loading' });
+    // Show account checking while a fresh bootstrap is in progress (not when only coming back
+    // online with a saved account on screen).
+    if (!get().offline) set({ status: 'loading' });
     // The launch switches load alongside the account (never longer than 2 s), so the header
     // draws My orders, Admin and the account button together instead of one after another.
     const switches = Promise.race([featureSwitches(), new Promise((r) => setTimeout(r, 2000))]);
@@ -95,9 +139,20 @@ export const useSession = create<SessionState>((set, get) => ({
         // First load with this sign-in in this browser: register the device right away.
         if (!claimedFor(token)) return await get().claim();
         const [me] = await Promise.all([api.me(), switches]);
-        set({ status: 'ready', me, replacedReason: null });
+        saveMe(me);
+        set({ status: 'ready', me, replacedReason: null, offline: false });
       } catch (e) {
         if (e instanceof ApiError && e.code === 'SESSION_REPLACED') return; // handled by the listener
+        // No connection: carry on with the account saved on this device, and check again as soon
+        // as the phone is back online.
+        if (isOffline(e)) {
+          const me = savedMe(await authGateway.email().catch(() => null));
+          if (me) {
+            set({ status: 'ready', me, replacedReason: null, offline: true });
+            window.addEventListener('online', () => void get().bootstrap(), { once: true });
+            return;
+          }
+        }
         if (e instanceof ApiError && e.status === 401) {
           await authGateway.signOut();
           return set({ status: 'signed-out', me: null, replacedReason: null });
@@ -130,8 +185,12 @@ export const useSession = create<SessionState>((set, get) => ({
     } catch {
       // ignore
     }
+    forgetMe();
+    // Tell the server first (never waiting more than 3 s): in the app this lets go of the phone,
+    // so another student can sign in on it straight away.
+    await Promise.race([api.signOutHere().catch(() => {}), new Promise((r) => setTimeout(r, 3000))]);
     await authGateway.signOut();
-    set({ status: 'signed-out', me: null, replacedReason: null });
+    set({ status: 'signed-out', me: null, replacedReason: null, offline: false });
   },
 
   handleProblem(error) {

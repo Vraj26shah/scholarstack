@@ -3,7 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { AuthCallbackPage, RequireAuth, SessionSheets } from '../features/auth/session-ui';
 import { SignInPrompt } from '../features/auth/sign-in-prompt';
-import { ApiError, friendly } from '../lib/api';
+import { ApiError, api, friendly } from '../lib/api';
 import { authGateway } from '../lib/auth';
 import { useSession } from '../lib/session';
 import { Header } from '../shared/ui/chrome';
@@ -79,6 +79,7 @@ describe('RequireAuth', () => {
         deviceCooldownUntil: null,
         maxDevices: 2,
         instantDeviceRemoval: false,
+        freeSwitch: true,
       },
     });
     app();
@@ -155,7 +156,8 @@ describe('Session replacement notice', () => {
     ).toBeInTheDocument();
   });
 
-  it('explains the three-day grace period when removing a device from the sign-in screen', () => {
+  it('says the first switch is instant and later ones take three days, before anything is tapped', async () => {
+    vi.spyOn(api, 'deviceSwitch').mockResolvedValue({ freeSwitch: true, cooldownUntil: null });
     useSession.setState({
       status: 'device-limit',
       blockingDevices: [
@@ -174,10 +176,48 @@ describe('Session replacement notice', () => {
       </MemoryRouter>,
     );
     expect(
-      screen.getByText(/it keeps working for three days, then this device can sign in/),
+      await screen.findByText(/This first time it signs out right away and you continue here/),
     ).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign this one out' })).toBeInTheDocument();
+    expect(screen.getByText(/Every switch after that takes 3 days/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign out now' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Sign out on this device' })).toBeInTheDocument();
+  });
+
+  it('after the free switch, a switch takes three days and the button says so', async () => {
+    vi.spyOn(api, 'deviceSwitch').mockResolvedValue({ freeSwitch: false, cooldownUntil: null });
+    useSession.setState({
+      status: 'device-limit',
+      blockingDevices: [
+        {
+          id: 'device-1',
+          label: 'Old phone',
+          lastSeenAt: '2026-10-20T10:00:00.000Z',
+          current: false,
+          removalAt: null,
+        },
+      ],
+    });
+    render(
+      <MemoryRouter>
+        <SessionSheets />
+      </MemoryRouter>,
+    );
+    expect(
+      await screen.findByText(/It keeps working for 3 days, then this device can sign in/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Sign out in 3 days' })).toBeInTheDocument();
+  });
+
+  it('a phone still signed in to another account says exactly what to do', () => {
+    useSession.setState({ status: 'phone-in-use' });
+    render(
+      <MemoryRouter>
+        <SessionSheets />
+      </MemoryRouter>,
+    );
+    expect(screen.getByText('This phone is in use.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'They signed out · Try again' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use another account' })).toBeInTheDocument();
   });
 });

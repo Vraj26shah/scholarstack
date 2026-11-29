@@ -1203,3 +1203,11 @@ html[data-swiping] .stack-word {
     animation: none !important;
   }
 }
+
+/* The app's update card rises in from the bottom. */
+@keyframes ss-rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+}

@@ -2,7 +2,7 @@ import type { OwnedMessDto } from '@ss/contracts';
 import { type ReactNode, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useSession } from '../../lib/session';
-import { Bell, Calendar, ChatBubble, ChevronLeft, Cross, Lock, PhotoIcon, User } from '../../shared/ui/icons';
+import { Bell, Calendar, ChatBubble, Cross, Lock, PhotoIcon, User } from '../../shared/ui/icons';
 import { OrderChat } from '../chat/order-chat';
 import { OwnerFees } from '../fees/fee-statement';
 import { AlertsCard, BlockedList, type EditorTab, Editors, TiffinSheet } from '../orders/orders-page';
@@ -80,6 +80,10 @@ const ITEMS: { key: MorePage; label: TextKey; hint: TextKey; icon: ReactNode }[]
   },
 ];
 
+/** A More page's name (for the header), or null when the address isn't one. */
+export const morePageLabel = (key: string | null): TextKey | null =>
+  ITEMS.find((i) => i.key === key)?.label ?? null;
+
 const EDITOR: Partial<Record<MorePage, EditorTab>> = {
   photos: 'menu',
   offers: 'offers',
@@ -100,17 +104,8 @@ export function PartnerMore({ mess }: { mess: OwnedMessDto }) {
     const editor = EDITOR[page];
     return (
       <div className="flex flex-col gap-5">
-        <button
-          type="button"
-          onClick={() => open(null)}
-          className="self-start -ml-2 inline-flex items-center gap-1 h-11 px-2 rounded-xl text-[16px] font-bold text-ink2 hover:text-ink"
-        >
-          <ChevronLeft size={22} /> {t('tabMore')}
-        </button>
-        <div className="flex flex-col gap-1">
-          <h2 className="m-0 text-[26px] font-extrabold tracking-[-0.02em] leading-tight">{t(item.label)}</h2>
-          <p className="m-0 text-[15px] text-ink2">{t(item.hint)}</p>
-        </div>
+        {/* The header carries the back arrow and this page's name; here, what the page is for. */}
+        <p className="m-0 text-[15.5px] leading-snug text-ink2">{t(item.hint)}</p>
         {/* The dashboard's own sections: the same saving and checks as on the website. */}
         <div className="partner-embed min-w-0">
           {page === 'alerts' && (

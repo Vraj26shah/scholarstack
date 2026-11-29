@@ -9,7 +9,7 @@
     "errorPath": "offline.html"
   },
   "android": {
-    "appendUserAgent": "ScholarsStackApp/student",
+    "appendUserAgent": "ScholarsStackApp/student/1.0.6",
     "backgroundColor": "#2F3C7E"
   },
   "plugins": {

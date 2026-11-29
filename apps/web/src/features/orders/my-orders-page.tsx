@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, friendly } from '../../lib/api';
 import { useFoodLive } from '../../lib/food-live';
-import { useLeaveWhenHidden } from '../../lib/presence';
+import { useLeaveWhenHidden, useWatchingOrders } from '../../lib/presence';
 import { Page } from '../../shared/ui/chrome';
 import { ErrorState, Skeleton } from '../../shared/ui/feedback';
 import { useLive, usePushWhileOpen } from '../chat/live';
@@ -47,6 +47,7 @@ export function MyOrdersPage() {
   const chatId = params.get('chat');
   const refresh = () => void qc.invalidateQueries({ queryKey: ['my-mess-orders'] });
   usePushWhileOpen(refresh);
+  useWatchingOrders();
   useLeaveWhenHidden(['orders']);
   const unread = q.data?.reduce((n, o) => n + o.unread, 0) ?? 0;
   const food = useFoodLive();

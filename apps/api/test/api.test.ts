@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { DEMO_SECRETS } from '../src/composition/memory';
 import type { memoryContainer } from '../src/composition/memory';
 import type { createApp } from '../src/http/app';
-import { Browser, type TestClock, setup } from './harness';
+import { Browser, type TestClock, setup, spendFreeSwitch } from './harness';
 
 let clock: TestClock;
 let app: ReturnType<typeof createApp>;
@@ -355,7 +355,30 @@ describe('sessions resist sharing', () => {
     expect(tablet.json.error.code).toBe('DEVICE_LIMIT');
   });
 
+  it('the first switch signs the chosen device out at once', async () => {
+    const phone = new Browser(app);
+    await phone.signIn('rahul@vitbhopal.ac.in', 'Phone');
+    const laptop = new Browser(app);
+    await laptop.signIn('rahul@vitbhopal.ac.in', 'Laptop');
+    const tablet = new Browser(app);
+    const blocked = await tablet.signIn('rahul@vitbhopal.ac.in', 'Tablet');
+    expect(blocked.json.error.code).toBe('DEVICE_LIMIT');
+    expect((await tablet.call('GET', '/me/device-switch')).json).toEqual({
+      freeSwitch: true,
+      cooldownUntil: null,
+    });
+    const phoneId = blocked.json.error.details.find((d: any) => d.label === 'Phone').id;
+    const removed = await tablet.call('DELETE', `/me/devices/${phoneId}`);
+    expect(removed.json.devices.find((d: any) => d.id === phoneId)).toBeUndefined();
+    expect((await phone.call('GET', '/me')).json.error.code).toBe('SESSION_REPLACED');
+    expect((await tablet.call('POST', '/session/claim', { label: 'Tablet' })).status).toBe(200);
+    // Used up: the next switch takes three days.
+    expect((await tablet.call('GET', '/me')).json.freeSwitch).toBe(false);
+    expect((await tablet.call('GET', '/me/device-switch')).json.freeSwitch).toBe(false);
+  });
+
   it('keeps a removed device active for three days, then frees its slot', async () => {
+    await spendFreeSwitch(env, 'rahul@vitbhopal.ac.in');
     const phone = new Browser(app);
     await phone.signIn('rahul@vitbhopal.ac.in', 'Phone');
     const laptop = new Browser(app);
@@ -386,6 +409,7 @@ describe('sessions resist sharing', () => {
   });
 
   it('allows a third browser to schedule removal, but keeps the old device until the grace period ends', async () => {
+    await spendFreeSwitch(env, 'rahul@vitbhopal.ac.in');
     const phone = new Browser(app);
     const phoneMe = await phone.signIn('rahul@vitbhopal.ac.in', 'Phone');
     const laptop = new Browser(app);
@@ -414,6 +438,7 @@ describe('sessions resist sharing', () => {
   });
 
   it('a scheduled removal leaves both sessions active during the grace period', async () => {
+    await spendFreeSwitch(env, 'rahul@vitbhopal.ac.in');
     const phone = new Browser(app);
     const phoneMe = await phone.signIn('rahul@vitbhopal.ac.in', 'Phone');
     const laptop = new Browser(app);

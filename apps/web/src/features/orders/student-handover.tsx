@@ -2,6 +2,7 @@ import { HANDOVER, type MessOrderDto, type TiffinMealDto } from '@ss/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { api, friendly } from '../../lib/api';
+import { CodeBoxes } from '../../shared/ui/code-boxes';
 
 const btn =
   'press inline-flex h-10 items-center justify-center rounded-xl px-4 text-[14px] font-semibold cursor-pointer disabled:opacity-50';
@@ -22,6 +23,69 @@ function CodeDigits({ code, label }: { code: string; label: string }) {
   );
 }
 
+/**
+ * The other way round: the student types the restaurant's 4-digit code (on the restaurant's screen)
+ * once the food is in their hands. Completes the handover as soon as the 4th digit goes in.
+ */
+function TypeRestaurantCode({
+  busy,
+  failed,
+  onCode,
+  prompt = "Or type the restaurant's code",
+}: {
+  busy: boolean;
+  failed: boolean;
+  onCode: (code: string) => void;
+  prompt?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState('');
+  if (!open)
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={`self-start ${link}`}>
+        {prompt}
+      </button>
+    );
+  return (
+    <div className="flex flex-col gap-2 rounded-xl bg-surface px-3 py-3 ring-1 ring-line">
+      <span className="text-[13px] text-ink2">
+        Got your food? Ask the restaurant for the 4-digit code on their screen and type it here.
+      </span>
+      <div className="max-w-[260px]">
+        <CodeBoxes
+          length={4}
+          label="Restaurant's code"
+          value={code}
+          onChange={setCode}
+          onComplete={(v) => onCode(v)}
+          autoFocus
+          invalid={failed}
+        />
+      </div>
+      <div className="flex items-center gap-4">
+        <button
+          type="button"
+          disabled={busy || code.length !== 4}
+          onClick={() => onCode(code)}
+          className={solid}
+        >
+          {busy ? 'Checking…' : 'I got my food'}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            setCode('');
+          }}
+          className={link}
+        >
+          Not now
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function useRefresh() {
   const qc = useQueryClient();
   return () => {
@@ -38,7 +102,10 @@ export function StudentHandover({ order: o }: { order: MessOrderDto }) {
   const refresh = useRefresh();
   const [contest, setContest] = useState(false);
   const [note, setNote] = useState('');
-  const got = useMutation({ mutationFn: () => api.confirmReceived(o.id), onSuccess: refresh });
+  const got = useMutation({
+    mutationFn: (code?: string) => api.confirmReceived(o.id, code ?? ''),
+    onSuccess: refresh,
+  });
   const dispute = useMutation({
     mutationFn: () => api.disputeOrder(o.id, o.canDispute as 'not_received' | 'no_show', note.trim()),
     onSuccess: () => {
@@ -68,16 +135,25 @@ export function StudentHandover({ order: o }: { order: MessOrderDto }) {
   return (
     <div className="flex flex-col gap-2.5">
       {showCode && (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 rounded-xl bg-teal/10 px-3.5 py-3">
-          <div className="flex flex-col gap-0.5 min-w-0">
-            <span className="text-[12px] font-semibold uppercase tracking-[0.12em] text-teal-text">
-              Your handover code
-            </span>
-            <span className="text-[13px] text-ink2">
-              Tell it to the restaurant only once the food is in your hands.
-            </span>
+        <div className="flex flex-col gap-3 rounded-2xl bg-teal/10 px-3.5 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+            <div className="flex flex-col gap-0.5 min-w-0">
+              <span className="text-[12px] font-semibold uppercase tracking-[0.12em] text-teal-text">
+                Your handover code
+              </span>
+              <span className="text-[13px] text-ink2">
+                Tell it to the restaurant only once the food is in your hands.
+              </span>
+            </div>
+            <CodeDigits code={o.handoverCode} label="Handover code" />
           </div>
-          <CodeDigits code={o.handoverCode} label="Handover code" />
+          {o.canConfirm && (
+            <TypeRestaurantCode
+              busy={got.isPending}
+              failed={!!got.error}
+              onCode={(code) => got.mutate(code)}
+            />
+          )}
         </div>
       )}
       {askedToConfirm && (
@@ -86,7 +162,12 @@ export function StudentHandover({ order: o }: { order: MessOrderDto }) {
             {o.messName} marked it handed over without your code. Did you get it?
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={got.isPending} onClick={() => got.mutate()} className={solid}>
+            <button
+              type="button"
+              disabled={got.isPending}
+              onClick={() => got.mutate(undefined)}
+              className={solid}
+            >
               Yes, I got it
             </button>
             {o.canDispute === 'not_received' && !contest && (
@@ -99,9 +180,17 @@ export function StudentHandover({ order: o }: { order: MessOrderDto }) {
       )}
       {!askedToConfirm && o.canConfirm && (o.status === 'accepted' || o.status === 'ready') && (
         <div className="flex flex-wrap gap-x-5 gap-y-2">
-          <button type="button" disabled={got.isPending} onClick={() => got.mutate()} className={link}>
-            I got my food
-          </button>
+          {/* Orders from before codes: on the student's word. Newer ones use the codes above. */}
+          {!o.handoverCode && (
+            <button
+              type="button"
+              disabled={got.isPending}
+              onClick={() => got.mutate(undefined)}
+              className={link}
+            >
+              I got my food
+            </button>
+          )}
           {o.canDispute === 'not_received' && !contest && (
             <button type="button" onClick={() => setContest(true)} className={link}>
               It never came
@@ -113,7 +202,7 @@ export function StudentHandover({ order: o }: { order: MessOrderDto }) {
         <button
           type="button"
           disabled={got.isPending}
-          onClick={() => got.mutate()}
+          onClick={() => got.mutate(undefined)}
           className={`self-start ${link}`}
         >
           It reached me after all
@@ -183,8 +272,15 @@ export function TiffinMeals({ order }: { order: MessOrderDto }) {
   const qc = useQueryClient();
   const meals = order.tiffin?.meals ?? [];
   const answer = useMutation({
-    mutationFn: ({ m, a }: { m: TiffinMealDto; a: 'yes' | 'no' }) =>
-      api.confirmTiffin({ orderId: order.id, day: m.day, meal: m.meal, makeupFor: m.makeupFor, answer: a }),
+    mutationFn: ({ m, a, code }: { m: TiffinMealDto; a: 'yes' | 'no'; code?: string }) =>
+      api.confirmTiffin({
+        orderId: order.id,
+        day: m.day,
+        meal: m.meal,
+        makeupFor: m.makeupFor,
+        answer: a,
+        ...(code ? { code } : {}),
+      }),
     onSuccess: (list) => qc.setQueryData(['my-mess-orders'], list),
   });
   if (!meals.length) return null;
@@ -207,19 +303,30 @@ export function TiffinMeals({ order }: { order: MessOrderDto }) {
                     ? 'Marked missed.'
                     : m.how === 'code'
                       ? 'Delivered · your code ✓'
-                      : m.how === 'student'
-                        ? 'You said you got it.'
-                        : marked
-                          ? m.confirm === 'no'
-                            ? "You said it didn't come. The admin will look at it."
-                            : m.confirm === 'yes'
-                              ? 'You confirmed it.'
-                              : 'Marked delivered without your code. Did you get it?'
-                          : ''}
+                      : m.how === 'restaurant'
+                        ? "Delivered · you typed the restaurant's code ✓"
+                        : m.how === 'student'
+                          ? 'You said you got it.'
+                          : marked
+                            ? m.confirm === 'no'
+                              ? "You said it didn't come. The admin will look at it."
+                              : m.confirm === 'yes'
+                                ? 'You confirmed it.'
+                                : 'Marked delivered without your code. Did you get it?'
+                            : ''}
               </span>
             </div>
             {m.code && <CodeDigits code={m.code} label={`${MEAL[m.meal]} code`} />}
-            {m.canAnswer && (
+            {m.code && m.mark === null && m.canAnswer && (
+              <div className="basis-full">
+                <TypeRestaurantCode
+                  busy={answer.isPending}
+                  failed={!!answer.error}
+                  onCode={(code) => answer.mutate({ m, a: 'yes', code })}
+                />
+              </div>
+            )}
+            {m.canAnswer && !(m.code && m.mark === null) && (
               <div className="flex gap-2">
                 {(m.mark === null || m.confirm !== 'yes') && (
                   <button

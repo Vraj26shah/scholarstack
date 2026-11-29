@@ -681,9 +681,21 @@ export class MemoryDevices implements DeviceRepository {
     const d = this.db.devices.get(deviceId);
     if (d) this.db.devices.set(deviceId, { ...d, revokedAt: null });
   }
-  async revoke(deviceId: string) {
+  async usedFreeSwitch(userId: string) {
+    return [...this.db.devices.values()].some((d) => d.userId === userId && d.freeSwitch);
+  }
+  async setSignedOut(deviceId: string, at: Date | null) {
     const d = this.db.devices.get(deviceId);
-    if (d) this.db.devices.set(deviceId, { ...d, revokedAt: this.db.clock.now() });
+    if (d) this.db.devices.set(deviceId, { ...d, signedOutAt: at });
+  }
+  async revoke(deviceId: string, freeSwitch = false) {
+    const d = this.db.devices.get(deviceId);
+    if (d)
+      this.db.devices.set(deviceId, {
+        ...d,
+        revokedAt: this.db.clock.now(),
+        ...(freeSwitch ? { freeSwitch: true } : {}),
+      });
   }
 }
 

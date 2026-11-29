@@ -17,11 +17,11 @@
 <body>
 <main>
   <div class="mark">S</div>
-  <h1>You're offline</h1>
-  <p>Scholars Stack needs the internet to load. Check your Wi-Fi or mobile data, then try again.</p>
+  <h1>No internet yet</h1>
+  <p>The first time, the app needs the internet once to set itself up. After that it opens even without a connection. Turn on Wi-Fi or mobile data: this page tries again by itself.</p>
   <button onclick="location.href='https://scholarstack.campusnotes.workers.dev/app'">Try again</button>
 </main>
-<script>addEventListener('online',function(){location.href='https://scholarstack.campusnotes.workers.dev/app'})</script>
+<script>addEventListener('online',function(){location.href='https://scholarstack.campusnotes.workers.dev/app'});setInterval(function(){if(navigator.onLine)location.href='https://scholarstack.campusnotes.workers.dev/app'},8000)</script>
 <script>try{window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.SplashScreen&&window.Capacitor.Plugins.SplashScreen.hide()}catch(e){}</script>
 </body>
 </html>

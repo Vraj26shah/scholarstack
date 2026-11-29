@@ -43,7 +43,7 @@ describe('the app on one phone, the website on two devices', () => {
     expect(laptop.json.devices).toHaveLength(2);
   });
 
-  it('two browsers stay allowed; the app’s first sign-in takes priority over the older one', async () => {
+  it('two browsers stay allowed; the app signs in after the student picks one to sign out (at once, the first time)', async () => {
     const { app, clock } = setup();
     const email = 'rahul@vitbhopal.ac.in';
     const old = new Browser(app);
@@ -51,8 +51,15 @@ describe('the app on one phone, the website on two devices', () => {
     clock.advance(60_000);
     const laptop = new Browser(app);
     expect((await signInAs(laptop, email, LAPTOP)).status).toBe(200);
-    // The first time the app signs in, it takes the place of the browser used least recently, at once.
-    const first = await signInAs(new Browser(app), email, APP);
+    // Full: the app is shown both devices and picks one; the first switch happens at once.
+    const phoneApp = new Browser(app);
+    const blocked = await signInAs(phoneApp, email, APP);
+    expect(blocked.json.error.code).toBe('DEVICE_LIMIT');
+    const oldId = blocked.json.error.details.find(
+      (d: { label: string }) => d.label !== 'Chrome on Windows',
+    ).id;
+    expect((await phoneApp.call('DELETE', `/me/devices/${oldId}`)).status).toBe(200);
+    const first = await signInAs(phoneApp, email, APP);
     expect(first.status).toBe(200);
     expect(first.json.devices.map((d: { label: string }) => d.label).sort()).toEqual([
       'Chrome on Windows',
@@ -128,6 +135,34 @@ describe('the app on one phone, the website on two devices', () => {
     expect(
       (await signInAs(new Browser(app), 'asha.24bce10001@vitbhopal.ac.in', APP, '0011223344556677')).status,
     ).toBe(200);
+  });
+
+  it('signing out in the app frees the phone for another account at once', async () => {
+    const { app } = setup();
+    const phone = new Browser(app);
+    expect((await signInAs(phone, 'rahul@vitbhopal.ac.in', APP, 'feedface00112233')).status).toBe(200);
+    expect((await phone.call('POST', '/me/sign-out')).status).toBe(200);
+    // Same phone (same app, same cookie jar), another student.
+    const next = await signInAs(phone, 'asha.24bce10001@vitbhopal.ac.in', APP, 'feedface00112233');
+    expect(next.status).toBe(200);
+    // And the first student back on it later: their phone again, no waiting.
+    expect((await phone.call('POST', '/me/sign-out')).status).toBe(200);
+    expect((await signInAs(phone, 'rahul@vitbhopal.ac.in', APP, 'feedface00112233')).status).toBe(200);
+  });
+
+  it('a phone left unused for a day is free for another account', async () => {
+    const { app, clock } = setup();
+    expect((await signInAs(new Browser(app), 'rahul@vitbhopal.ac.in', APP, 'feedface00112233')).status).toBe(
+      200,
+    );
+    clock.advance(24 * 60 * 60 * 1000 + 1);
+    const other = await signInAs(
+      new Browser(app),
+      'asha.24bce10001@vitbhopal.ac.in',
+      APP,
+      'feedface00112233',
+    );
+    expect(other.status).toBe(200);
   });
 
   it('the Partner app is never tied to a phone', async () => {

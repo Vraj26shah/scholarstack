@@ -34,7 +34,7 @@ import { OffersEditor } from '../restaurant/offers-editor';
 import { rupees } from '../restaurant/shared';
 import { WeekChartEditor } from '../restaurant/week-chart-editor';
 import { RestaurantLink } from '../tools/mess/components/share-link';
-import { CodeEntry, HANDOVER_EN, ownerHandoverText } from './handover';
+import { CodeEntry, HANDOVER_EN, RestaurantCode, ownerHandoverText } from './handover';
 import { trustText } from './pay-first';
 
 const clock = (iso: string) =>
@@ -336,6 +336,9 @@ function Ticket({ order, fresh, onChat }: { order: MessOrderDto; fresh: boolean;
           />
         </div>
       )}
+      {(order.status === 'accepted' || order.status === 'ready') && !order.tiffin && !declining && (
+        <RestaurantCode code={order.restaurantCode} />
+      )}
       {(order.status === 'accepted' || order.status === 'ready') && !declining && !askMissed && (
         <div className="flex flex-wrap gap-x-5 gap-y-2">
           {!order.tiffin && (
@@ -347,16 +350,19 @@ function Ticket({ order, fresh, onChat }: { order: MessOrderDto; fresh: boolean;
               Didn't collect
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              setReason('');
-              setDeclining(true);
-            }}
-            className="border-0 bg-transparent p-0 text-[13.5px] font-semibold text-blush-text underline underline-offset-4 cursor-pointer"
-          >
-            Cancel this order
-          </button>
+          {/* Once it's ready (at the counter or out for delivery) it can't be cancelled. */}
+          {order.status === 'accepted' && (
+            <button
+              type="button"
+              onClick={() => {
+                setReason('');
+                setDeclining(true);
+              }}
+              className="border-0 bg-transparent p-0 text-[13.5px] font-semibold text-blush-text underline underline-offset-4 cursor-pointer"
+            >
+              Cancel this order
+            </button>
+          )}
         </div>
       )}
       {askMissed && (
@@ -793,13 +799,15 @@ function TiffinRow({
         ? '⚠ The student says it never came. Type their code for it if it did; otherwise the admin decides.'
         : r.how === 'code'
           ? "✓ Student's code matched"
-          : r.how === 'student'
-            ? '✓ The student said they got it'
-            : r.how === 'owner'
-              ? r.confirm === 'yes'
-                ? '✓ The student confirmed'
-                : 'Without the code · waiting for the student to confirm'
-              : '';
+          : r.how === 'restaurant'
+            ? '✓ The student typed your code'
+            : r.how === 'student'
+              ? '✓ The student said they got it'
+              : r.how === 'owner'
+                ? r.confirm === 'yes'
+                  ? '✓ The student confirmed'
+                  : 'Without the code · waiting for the student to confirm'
+                : '';
   return (
     <li
       className={`flex flex-col gap-2.5 py-3.5 ${r.mark === 'delivered' ? 'opacity-70' : ''}`}
@@ -835,6 +843,12 @@ function TiffinRow({
           className="h-10 px-3 text-[13px] shrink-0"
         />
       </div>
+      {r.restaurantCode && r.mark !== 'delivered' && (
+        <RestaurantCode
+          code={r.restaurantCode}
+          hint="Or the student types this in their app when the tiffin reaches them."
+        />
+      )}
       {proof && (
         <p className={`m-0 text-[13px] ${disputed ? 'font-semibold text-blush-text' : 'text-ink2'}`}>
           {proof}

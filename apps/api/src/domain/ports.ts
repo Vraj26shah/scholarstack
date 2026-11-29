@@ -500,7 +500,12 @@ export interface DeviceRepository {
   touch(deviceId: string): Promise<void>;
   scheduleRemoval(deviceId: string, removalAt: Date): Promise<void>;
   cancelRemoval(deviceId: string): Promise<void>;
-  revoke(deviceId: string): Promise<void>;
+  /** Signs it out now; `freeSwitch` marks it as the student's one free (instant) switch. */
+  revoke(deviceId: string, freeSwitch?: boolean): Promise<void>;
+  /** Whether this account has already used its one free switch. */
+  usedFreeSwitch(userId: string): Promise<boolean>;
+  /** Signed out on this device (a date), or signed in on it again (null). */
+  setSignedOut(deviceId: string, at: Date | null): Promise<void>;
   /** Whether this account ever registered a device whose name starts so (signed out ones too). */
   everHad(userId: string, labelPrefix: string): Promise<boolean>;
 }

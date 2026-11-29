@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { commissionPaise } from '../src/application/promo-codes';
-import { Browser, pay, setup } from './harness';
+import { Browser, pay, setup, spendFreeSwitch } from './harness';
 
 const DAY = 24 * 60 * 60 * 1000;
 
@@ -207,7 +207,7 @@ describe('discount report', () => {
 
 describe('admin devices', () => {
   it('an admin can use more than two devices and removes one at once; students keep two and three days', async () => {
-    const { app } = setup();
+    const { app, env } = setup();
     const devices: Browser[] = [];
     for (const label of ['Laptop', 'Phone', 'Lab PC', 'Tablet']) {
       const b = new Browser(app);
@@ -231,7 +231,8 @@ describe('admin devices', () => {
     );
     expect((await devices[0]!.call('DELETE', `/me/devices/${self.id}`)).status).toBe(400);
 
-    // Students: unchanged.
+    // Students: two devices; the first switch is at once, later ones take three days.
+    await spendFreeSwitch(env, 'stu@vitbhopal.ac.in');
     const one = new Browser(app);
     await one.signIn('stu@vitbhopal.ac.in', 'Laptop');
     const two = new Browser(app);

@@ -44,6 +44,7 @@ const STATIC_CACHE: [path: string, cacheControl: string][] = [
   ['/robots.txt', 'public, max-age=3600'],
   ['/sw.js', 'no-cache'],
   ['/version.json', 'no-store'],
+  ['/precache.json', 'no-store'],
 ];
 
 /** The Cloudflare `_headers` file for the static site assets. */

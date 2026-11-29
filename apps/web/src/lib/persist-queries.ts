@@ -7,7 +7,8 @@ import type { QueryClient } from '@tanstack/react-query';
  * starts afresh, so an old shape never meets new code.
  */
 const KEY = 'ss_query_cache_v1';
-const KEEP = new Set(['catalogue', 'drawer', 'bundles', 'features']);
+// Public data only: the catalogue, launch switches, and restaurant and mess menus (to read offline).
+const KEEP = new Set(['catalogue', 'drawer', 'bundles', 'features', 'messes', 'mess']);
 const MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 const MAX_BYTES = 600_000;
 

@@ -116,7 +116,15 @@ export class AccountService {
     if (studentApp && phoneHash) {
       const onPhone = await this.devices.activeByPhone(phoneHash, now);
       if (!device) device = onPhone.find((d) => d.userId === principal.userId) ?? null;
-      const others = onPhone.filter((d) => d.userId !== principal.userId);
+      // Another account on this phone counts only while it's still signed in here: not once they
+      // signed out in the app, and not after a day unused (an older app that signed out without
+      // saying so, a phone passed on).
+      const others = onPhone.filter(
+        (d) =>
+          d.userId !== principal.userId &&
+          !d.signedOutAt &&
+          now.getTime() - d.lastSeenAt.getTime() < RETURNING_AFTER_MS,
+      );
       if (others.length && !(await this.staff(principal)).any) throw fail.phoneInUse();
     }
     // A previously registered auth session without its matching HttpOnly device cookie
@@ -128,6 +136,7 @@ export class AccountService {
 
     if (device) {
       await this.devices.touch(device.id);
+      if (device.signedOutAt) await this.devices.setSignedOut(device.id, null);
       if (studentApp && phoneHash && !device.phoneHash) await this.devices.setPhone(device.id, phoneHash);
     } else {
       // The same phone or laptop can lose its device cookie (cleared site data, a new browser
@@ -135,19 +144,8 @@ export class AccountService {
       // the same kind as this one ("Chrome on Android") and hasn't been used for a day, this is
       // almost certainly that device back again: retire the old record and register this one,
       // instead of locking the student out for three days.
-      // The app's first sign-in on this account takes priority: when the two devices are already
-      // in use, the browser used least recently is signed out at once to make room. After that
-      // (a new phone, the app signed in before), the usual three-day rule applies.
-      if (isAppDevice(label) && active.length >= limit && !(await this.staff(principal)).any) {
-        const firstApp = !(await this.devices.everHad(principal.userId, APP_LABEL));
-        const browser = active
-          .filter((d) => !isAppDevice(d.label))
-          .sort((a, b) => a.lastSeenAt.getTime() - b.lastSeenAt.getTime())[0];
-        if (firstApp && browser) {
-          await this.devices.revoke(browser.id);
-          active.splice(active.indexOf(browser), 1);
-        }
-      }
+      // A full account: the student picks a device to sign out (DEVICE_LIMIT lists them). The
+      // first time that happens at once (the free switch); after that it takes three days.
       const returning = this.returningDevice(active, label, now);
       if (active.length >= limit && returning) {
         await this.devices.revoke(returning.id);
@@ -237,15 +235,17 @@ export class AccountService {
   async me(principal: Principal, currentDeviceId: string | null): Promise<MeDto> {
     const now = this.clock.now();
     // Everything at once: the account answer is on the path of every page's header.
-    const [profile, devices, cooldownUntil, isAdmin, owner, orders, maxDevices] = await Promise.all([
-      this.profiles.ensure(principal),
-      this.devices.listActive(principal.userId, now),
-      this.deviceCooldownUntil(principal.userId, now),
-      this.isAdmin(principal),
-      this.isOwner(principal),
-      this.owners?.hasOrders ? this.owners.hasOrders(principal.userId).catch(() => false) : false,
-      this.deviceLimit(principal),
-    ]);
+    const [profile, devices, cooldownUntil, isAdmin, owner, orders, maxDevices, usedSwitch] =
+      await Promise.all([
+        this.profiles.ensure(principal),
+        this.devices.listActive(principal.userId, now),
+        this.deviceCooldownUntil(principal.userId, now),
+        this.isAdmin(principal),
+        this.isOwner(principal),
+        this.owners?.hasOrders ? this.owners.hasOrders(principal.userId).catch(() => false) : false,
+        this.deviceLimit(principal),
+        this.devices.usedFreeSwitch(principal.userId).catch(() => true),
+      ]);
     const staff = isAdmin || owner;
     return {
       id: profile.id,
@@ -258,6 +258,7 @@ export class AccountService {
       deviceCooldownUntil: staff ? null : (cooldownUntil?.toISOString() ?? null),
       maxDevices,
       instantDeviceRemoval: staff,
+      freeSwitch: staff || !usedSwitch,
       nav: { owner, orders },
     };
   }
@@ -271,10 +272,37 @@ export class AccountService {
     await this.profiles.setEmailOptIn(principal.userId, optIn);
   }
 
+  /** Can this student still switch a device at once, and is a removal already on its way? */
+  async switchInfo(principal: Principal): Promise<{ freeSwitch: boolean; cooldownUntil: string | null }> {
+    const now = this.clock.now();
+    if ((await this.staff(principal)).any) return { freeSwitch: true, cooldownUntil: null };
+    const [used, until] = await Promise.all([
+      this.devices.usedFreeSwitch(principal.userId),
+      this.deviceCooldownUntil(principal.userId, now),
+    ]);
+    return { freeSwitch: !used, cooldownUntil: until?.toISOString() ?? null };
+  }
+
+  /**
+   * The student signed out on this device. In the app, the phone is let go at once, so anyone can
+   * sign in on it next (the device itself stays on the account's list, so signing out never makes
+   * the three-day rule for a new device go away).
+   */
+  async signedOutHere(principal: Principal, cookieDeviceId: string | null) {
+    if (!cookieDeviceId) return;
+    const device = await this.devices.find(cookieDeviceId);
+    if (device && device.userId === principal.userId && device.phoneHash)
+      await this.devices.setSignedOut(device.id, this.clock.now());
+  }
+
+  /**
+   * Signs one of the account's devices out. Admins and owners: at once, any number. Students: the
+   * first time ever at once (their one free switch); after that one at a time, three days each.
+   * Returns when it happens ('now' or the scheduled time).
+   */
   async removeDevice(principal: Principal, deviceId: string, currentDeviceId: string | null = null) {
     const now = this.clock.now();
     const admin = (await this.staff(principal)).any;
-    // Students: one removal at a time, three days each. Admins and owners: straight away, any number.
     if (!admin) {
       const cooldownUntil = await this.deviceCooldownUntil(principal.userId, now);
       if (cooldownUntil) throw fail.deviceCooldown(cooldownUntil);
@@ -290,6 +318,12 @@ export class AccountService {
       if (deviceId === currentDeviceId)
         throw fail.badRequest('This is the device you are using. Sign out here instead.');
       await this.devices.revoke(deviceId);
+      return;
+    }
+    if (!(await this.devices.usedFreeSwitch(principal.userId))) {
+      if (deviceId === currentDeviceId)
+        throw fail.badRequest('This is the device you are using. Sign out here instead.');
+      await this.devices.revoke(deviceId, true);
       return;
     }
     await this.devices.scheduleRemoval(deviceId, new Date(now.getTime() + DEVICE_COOLDOWN_MS));

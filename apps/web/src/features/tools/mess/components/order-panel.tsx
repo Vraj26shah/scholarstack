@@ -19,15 +19,16 @@ import {
 } from '@ss/contracts';
 import { COMBO_PREFIX, bestDiscount, offerLive } from '@ss/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { type ReactElement, useEffect, useMemo, useState } from 'react';
+import { type ReactElement, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { signal, track } from '../../../../lib/analytics';
 import { ApiError, api } from '../../../../lib/api';
 import { mobileHint, tidyMobile } from '../../../../lib/mobile';
-import { useLeaveWhenHidden } from '../../../../lib/presence';
+import { useLeaveWhenHidden, useWatchingOrders } from '../../../../lib/presence';
 import { useSession } from '../../../../lib/session';
 import { Button, buttonClass } from '../../../../shared/ui/button';
-import { Minus, Phone, Plus, SearchIcon } from '../../../../shared/ui/icons';
+import { ChevronLeft, Minus, Phone, Plus, SearchIcon } from '../../../../shared/ui/icons';
 import { jumpTo } from '../../../../shared/ui/jump';
 import { askToSignIn } from '../../../auth/sign-in-prompt';
 import { useLive } from '../../../chat/live';
@@ -468,15 +469,31 @@ export function OrderPanel({
   const [query, setQuery] = useState('');
   const [chatOpen, setChatOpen] = useState(false);
   const isPhone = useIsPhone();
-  const [cartOpen, setCartOpen] = useState(
-    () => typeof window !== 'undefined' && window.location.hash === '#order-slip',
-  );
+  // Phones: the cart is a screen of its own with its own address (#order-slip), so the phone's
+  // Back (browser, or the app's Back key) goes back to the menu instead of leaving the page.
+  const location = useLocation();
+  const navigate = useNavigate();
+  const cartOpen = location.hash === '#order-slip';
+  const openedHere = useRef(false);
+  const here = { pathname: location.pathname, search: location.search };
+  const setCartOpen = (open: boolean) => {
+    if (open === cartOpen) return;
+    if (open) {
+      openedHere.current = true;
+      navigate({ ...here, hash: 'order-slip' }, { state: { keepScroll: true } });
+    } else if (openedHere.current) {
+      openedHere.current = false;
+      navigate(-1);
+    } else navigate(here, { replace: true, state: { keepScroll: true } });
+  };
+  const closeCart = useRef(setCartOpen);
+  closeCart.current = setCartOpen;
   // The cart screen covers the page: the page behind it doesn't scroll, and Escape closes it.
   useEffect(() => {
     if (!isPhone || !cartOpen) return;
     const before = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && setCartOpen(false);
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && closeCart.current(false);
     window.addEventListener('keydown', key);
     return () => {
       document.body.style.overflow = before;
@@ -505,6 +522,7 @@ export function OrderPanel({
       o.id !== dismissed &&
       (OPEN_MESS_ORDER.includes(o.status) || Date.now() - Date.parse(o.updatedAt) < 3 * 3600_000),
   );
+  useWatchingOrders(signedIn);
   useLeaveWhenHidden([signedIn && 'orders']);
   useLive(current?.topic, () => void qc.invalidateQueries({ queryKey: ['my-mess-orders'] }));
   const reply = useQuery({
@@ -748,21 +766,30 @@ export function OrderPanel({
               aria-label="Your cart"
               className="fixed inset-0 z-50 flex flex-col bg-bg"
             >
-              <div className="flex items-center justify-between gap-3 border-b border-line px-4 py-3 pt-[calc(12px+env(safe-area-inset-top))]">
-                <div className="min-w-0">
-                  <p className="m-0 text-[17px] font-bold text-ink">
-                    {showTracker ? 'Your order' : 'Your cart'}
-                  </p>
-                  <p className="m-0 truncate text-[13px] text-ink2">{mess.name}</p>
-                </div>
+              <div className="flex items-center gap-2 border-b border-line bg-surface/95 backdrop-blur px-2 py-2 pt-[calc(8px+env(safe-area-inset-top))]">
                 <button
                   type="button"
                   onClick={() => setCartOpen(false)}
                   aria-label="Back to the menu"
-                  className="press h-10 rounded-full border-[1.5px] border-line bg-surface px-4 text-[14px] font-semibold text-ink cursor-pointer"
+                  className="press grid size-11 flex-none place-items-center rounded-full text-ink hover:bg-sunk cursor-pointer"
                 >
-                  {showTracker ? 'Done' : '+ Add more'}
+                  <ChevronLeft size={24} strokeWidth={2.4} />
                 </button>
+                <div className="min-w-0 flex-1">
+                  <p className="m-0 text-[17px] font-bold leading-tight text-ink">
+                    {showTracker ? 'Your order' : 'Your cart'}
+                  </p>
+                  <p className="m-0 truncate text-[13px] text-ink2">{mess.name}</p>
+                </div>
+                {!showTracker && (
+                  <button
+                    type="button"
+                    onClick={() => setCartOpen(false)}
+                    className="press mr-2 h-9 flex-none rounded-full bg-sunk px-3.5 text-[13.5px] font-semibold text-ink cursor-pointer"
+                  >
+                    + Add more
+                  </button>
+                )}
               </div>
               <div className="flex-1 overflow-y-auto overscroll-contain px-4 py-4 pb-[calc(24px+env(safe-area-inset-bottom))]">
                 {el}
@@ -966,7 +993,11 @@ export function OrderPanel({
             <aside
               id="order-slip"
               aria-label="Order slip"
-              className={`scroll-mt-24 lg:sticky lg:top-24 flex flex-col gap-4 bg-surface p-5 pb-9 [box-shadow:inset_0_0_0_1px_var(--line)] ${TORN} ${showTracker ? 'order-first lg:order-none' : ''}`}
+              className={
+                isPhone
+                  ? 'flex flex-col gap-4'
+                  : `scroll-mt-24 lg:sticky lg:top-24 flex flex-col gap-4 bg-surface p-5 pb-9 [box-shadow:inset_0_0_0_1px_var(--line)] ${TORN} ${showTracker ? 'order-first lg:order-none' : ''}`
+              }
             >
               {showTracker ? (
                 <>
@@ -990,7 +1021,10 @@ export function OrderPanel({
                 </>
               ) : (
                 <>
-                  <div className="flex flex-col gap-0.5 border-b border-dashed border-ink2/40 pb-3">
+                  {/* Phones: the cart screen's top bar already says "Your cart" and the restaurant. */}
+                  <div
+                    className={`flex flex-col gap-0.5 border-b border-dashed border-ink2/40 pb-3 ${isPhone ? 'hidden' : ''}`}
+                  >
                     <div className="flex items-baseline justify-between gap-3">
                       <h3 className="m-0 text-[13px] font-semibold uppercase tracking-[0.14em] text-ink">
                         Order slip
@@ -1304,19 +1338,28 @@ export function OrderPanel({
                             : place.error.message}
                         </p>
                       )}
-                      <Button
-                        type="submit"
-                        variant="brand"
-                        size="lg"
-                        disabled={place.isPending}
-                        className="w-full"
+                      {/* Phones: the button stays at the bottom of the cart screen, like food apps. */}
+                      <div
+                        className={
+                          isPhone
+                            ? 'sticky bottom-0 z-10 -mx-4 border-t border-line bg-bg/95 px-4 pt-3 pb-3 backdrop-blur'
+                            : ''
+                        }
                       >
-                        {place.isPending
-                          ? 'Sending…'
-                          : count
-                            ? `${payFirst ? 'Confirm and pay' : 'Confirm order'} · ${rupees(payable)}`
-                            : 'Confirm order'}
-                      </Button>
+                        <Button
+                          type="submit"
+                          variant="brand"
+                          size="lg"
+                          disabled={place.isPending}
+                          className="w-full"
+                        >
+                          {place.isPending
+                            ? 'Sending…'
+                            : count
+                              ? `${payFirst ? 'Confirm and pay' : 'Confirm order'} · ${rupees(payable)}`
+                              : 'Confirm order'}
+                        </Button>
+                      </div>
                       <p className="m-0 text-[12.5px] leading-relaxed text-ink2">
                         It goes straight to the restaurant's order screen and rings there. Track it and chat
                         with them here. Your name, number and address go only to the restaurant.

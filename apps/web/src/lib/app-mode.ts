@@ -49,6 +49,12 @@ export function appMode(): AppMode {
   return null;
 }
 
+/** The installed app's version ("1.0.6"), or null for apps older than 1.0.6 (they don't say). */
+export function installedAppVersion(): string | null {
+  if (typeof navigator === 'undefined') return null;
+  return /ScholarsStackApp\/(?:student|partner)\/(\d+(?:\.\d+)*)/.exec(navigator.userAgent)?.[1] ?? null;
+}
+
 /** Inside one of the Android apps (not a browser). */
 export const isNativeApp = () => fromAgent() !== null;
 

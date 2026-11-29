@@ -189,6 +189,9 @@ export interface OrderChatState {
   /** Wrong codes typed on `handoverTriesOn` (campus date). */
   handoverTries: number;
   handoverTriesOn: string;
+  /** The student's wrong restaurant codes on `studentTriesOn` (kept apart from the restaurant's). */
+  studentTries: number;
+  studentTriesOn: string;
   handedOverAt: Date | null;
   handoverHow: HandoverHow;
   /** What the student contested, where it stands, when, and in their words. */
@@ -219,6 +222,8 @@ export const EMPTY_CHAT_STATE: OrderChatState = {
   handoverSecret: '',
   handoverTries: 0,
   handoverTriesOn: '',
+  studentTries: 0,
+  studentTriesOn: '',
   handedOverAt: null,
   handoverHow: '',
   dispute: '',

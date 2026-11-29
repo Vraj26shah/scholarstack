@@ -18,10 +18,11 @@
 <main>
   <div class="mark">S</div>
   <h1>इंटरनेट नहीं है · You're offline</h1>
-  <p>ऑर्डर देखने के लिए इंटरनेट चाहिए। Wi-Fi या मोबाइल डेटा चालू करें, फिर दोबारा कोशिश करें।</p>
+  <p>पहली बार ऐप को एक बार इंटरनेट चाहिए। उसके बाद यह बिना इंटरनेट के भी खुलता है। Wi-Fi या मोबाइल डेटा चालू करें: यह पेज खुद फिर से कोशिश करेगा।</p>
+  <p>The first time, the app needs the internet once. After that it opens even without a connection. Turn on Wi-Fi or mobile data: this page tries again by itself.</p>
   <button onclick="location.href='https://scholarstack.campusnotes.workers.dev/partner'">फिर से कोशिश करें · Try again</button>
 </main>
-<script>addEventListener('online',function(){location.href='https://scholarstack.campusnotes.workers.dev/partner'})</script>
+<script>addEventListener('online',function(){location.href='https://scholarstack.campusnotes.workers.dev/partner'});setInterval(function(){if(navigator.onLine)location.href='https://scholarstack.campusnotes.workers.dev/partner'},8000)</script>
 <script>try{window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.SplashScreen&&window.Capacitor.Plugins.SplashScreen.hide()}catch(e){}</script>
 </body>
 </html>

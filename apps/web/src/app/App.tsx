@@ -15,6 +15,7 @@ import { SignInPrompt } from '../features/auth/sign-in-prompt';
 import { HomePage } from '../features/catalogue/home-page';
 import { useNotificationOpener } from '../features/chat/live';
 import { CoursePage } from '../features/course/course-page';
+import { AppUpdateCard } from '../features/get-app/app-update';
 import { ShelfPage } from '../features/shelf/shelf-page';
 import { MessShortLink } from '../features/tools/mess/components/share-link';
 import { setMonitoringUser, track, trackPageView } from '../lib/analytics';
@@ -441,6 +442,7 @@ function Shell() {
         Skip to content
       </a>
       <OfflineBanner />
+      <AppUpdateCard />
       <PageViews />
       <MonitoringIdentity />
       <ScrollManager />

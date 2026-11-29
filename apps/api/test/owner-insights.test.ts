@@ -141,12 +141,11 @@ describe("a restaurant owner's insights", () => {
     expect((await s1.call('GET', `/owner/messes/${SLUG}/insights`)).status).toBe(403);
   });
 
-  it('the restaurant can cancel at any step, with a reason the student is told', async () => {
+  it('the restaurant can cancel until the order is ready, with a reason the student is told', async () => {
     const owner = await open();
     const s = await signedIn('student1@vitbhopal.ac.in');
     const o = (await s.call('POST', `/mess/${SLUG}/orders`, order())).json;
     await owner.call('PUT', `/owner/orders/${o.id}`, { status: 'accepted' });
-    await owner.call('PUT', `/owner/orders/${o.id}`, { status: 'ready' });
     expect((await owner.call('PUT', `/owner/orders/${o.id}`, { status: 'rejected', note: '' })).status).toBe(
       400,
     );
@@ -157,5 +156,19 @@ describe("a restaurant owner's insights", () => {
     expect(r.json.status).toBe('rejected');
     const chat = (await s.call('GET', `/chats/${o.id}`)).json;
     expect(JSON.stringify(chat)).toContain('The restaurant cancelled this order. “Ran out of an item”');
+  });
+
+  it('once the order is ready (or out for delivery) nobody can cancel it', async () => {
+    const owner = await open();
+    const s = await signedIn('student1@vitbhopal.ac.in');
+    const o = (await s.call('POST', `/mess/${SLUG}/orders`, order())).json;
+    await owner.call('PUT', `/owner/orders/${o.id}`, { status: 'accepted' });
+    await owner.call('PUT', `/owner/orders/${o.id}`, { status: 'ready' });
+    const r = await owner.call('PUT', `/owner/orders/${o.id}`, {
+      status: 'rejected',
+      note: 'Changed my mind',
+    });
+    expect(r.status).toBe(400);
+    expect((await s.call('POST', `/me/mess-orders/${o.id}/cancel`)).status).toBe(400);
   });
 });

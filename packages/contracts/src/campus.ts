@@ -352,7 +352,7 @@ export const MESS_ORDER_STATUS_TEXT: Record<MessOrderStatus, string> = {
 export const MESS_ORDER_NEXT: Record<MessOrderStatus, MessOrderStatus[]> = {
   placed: ['accepted', 'rejected'],
   accepted: ['ready', 'rejected'],
-  ready: ['done', 'rejected'],
+  ready: ['done'],
   done: [],
   rejected: [],
   cancelled: [],
@@ -384,9 +384,10 @@ export const HANDOVER = {
   /** "Didn't collect" can be marked only this long after accepting (time to come and get it). */
   noShowAfterMinutes: 20,
 };
-/** How an order or tiffin meal was handed over: the student's code, the student's own word, or
- *  the restaurant's word alone (the student is asked to confirm). '' = not handed over yet. */
-export const HANDOVER_HOW = ['', 'code', 'student', 'owner'] as const;
+/** How an order or tiffin meal was handed over: the restaurant typed the student's code ('code'),
+ *  the student typed the restaurant's code ('restaurant'), the student's own word ('student', older
+ *  orders), or the restaurant's word alone ('owner': the student is asked to confirm). '' = not yet. */
+export const HANDOVER_HOW = ['', 'code', 'student', 'owner', 'restaurant'] as const;
 export type HandoverHow = (typeof HANDOVER_HOW)[number];
 /** What a student contests: food marked handed over (or long late) that never came, or a no-show. */
 export const DISPUTE_KINDS = ['', 'not_received', 'no_show'] as const;
@@ -426,6 +427,8 @@ export const TiffinConfirmBody = z.object({
   makeupFor: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal('')]).default(''),
   /** yes = I got this meal; no = I didn't. */
   answer: z.enum(['yes', 'no']),
+  /** "I got it" for today's meal: the restaurant's 4-digit code for it, typed at the handover. */
+  code: z.union([z.string().regex(/^\d{4}$/), z.literal('')]).default(''),
 });
 export type TiffinConfirmInput = z.infer<typeof TiffinConfirmBody>;
 
@@ -622,6 +625,9 @@ export interface TiffinRowDto {
   /** How a delivered meal was proved, and the student's answer when it was without a code. */
   how: HandoverHow;
   confirm: '' | 'yes' | 'no';
+  /** Today's meals not yet handed over: the restaurant's own code for this meal, which the
+   *  student types into their app once the tiffin is in their hands ('' otherwise). */
+  restaurantCode: string;
   /** A make-up row: the missed day it makes up for, and the last day it can be given. */
   makeupFor: string;
   makeupUntil: string;
@@ -766,6 +772,9 @@ export interface MessOrderDto {
   trust: { orders: number; noShows: number } | null;
   /** For the student only, while the order is open: the code to give when the food is in hand. */
   handoverCode: string;
+  /** For the restaurant only, while the order is open: its own code, which the student types into
+   *  their app at the counter once the food is in their hands. Either code completes the order. */
+  restaurantCode: string;
   /** How it was handed over ('' = not yet), and when. */
   handoverHow: HandoverHow;
   handedOverAt: string | null;

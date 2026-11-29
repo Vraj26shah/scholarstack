@@ -209,13 +209,16 @@ test.describe('anti-sharing', () => {
     await c.goto('/sign-in');
     await c.getByLabel('College email').fill(user);
     await c.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(c.getByText('Two devices already.')).toBeVisible({ timeout: 10_000 });
+    await expect(c.getByText('Your account is on two devices.')).toBeVisible({ timeout: 10_000 });
     await shot(c, 'device-limit', info);
     await b.context().close();
     await c.context().close();
   });
 
-  test('a third device schedules an old one to sign out, and waits for it', async ({ page, browser }) => {
+  test('a third device: the first switch is instant, the next one takes three days', async ({
+    page,
+    browser,
+  }) => {
     const user = unique('swap');
     await signIn(page, user);
     const other = await newPage(browser);
@@ -224,14 +227,24 @@ test.describe('anti-sharing', () => {
     await replacement.goto('/sign-in?next=%2Fshelf');
     await replacement.getByLabel('College email').fill(user);
     await replacement.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await expect(replacement.getByText('Two devices already.')).toBeVisible({ timeout: 10_000 });
-    // Removing a device takes three days (so an account can't be passed around); it says so.
-    await replacement.getByRole('button', { name: 'Sign this one out' }).first().click();
-    await expect(replacement.getByText('You can sign in here from')).toBeVisible({ timeout: 10_000 });
+    await expect(replacement.getByText('Your account is on two devices.')).toBeVisible({ timeout: 10_000 });
+    // The first time, the chosen device goes at once and this one signs in straight away.
+    await expect(replacement.getByText(/This first time it signs out right away/)).toBeVisible();
+    await replacement.getByRole('button', { name: 'Sign out now' }).first().click();
+    await expect(replacement.getByText('Your account is on two devices.')).toBeHidden({ timeout: 10_000 });
+    // A fourth device now: the free switch is used, so it takes three days, and it says so.
+    const fourth = await newPage(browser);
+    await fourth.goto('/sign-in');
+    await fourth.getByLabel('College email').fill(user);
+    await fourth.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(fourth.getByText(/It keeps working for 3 days/)).toBeVisible({ timeout: 10_000 });
+    await fourth.getByRole('button', { name: 'Sign out in 3 days' }).first().click();
+    await expect(fourth.getByText('You can sign in here from')).toBeVisible({ timeout: 10_000 });
     // Only one device can be on its way out at a time.
-    await expect(replacement.getByRole('button', { name: 'Sign this one out' })).toHaveCount(0);
+    await expect(fourth.getByRole('button', { name: 'Sign out in 3 days' })).toHaveCount(0);
     await other.context().close();
     await replacement.context().close();
+    await fourth.context().close();
   });
 });
 

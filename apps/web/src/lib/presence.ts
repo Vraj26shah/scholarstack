@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { api } from './api';
 
+export { useWatchingOrders } from './orders-on-screen';
+
 /**
  * The server skips a notification while its person has the screen open (their page's refresh says
  * so). When the screen is hidden (another app, tab in the background) or closed, this tells the

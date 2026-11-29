@@ -10,7 +10,7 @@ import { Bowl, ChatBubble, Phone } from '../../shared/ui/icons';
 import { useAccountAlerts } from '../chat/alerts';
 import { useLive, usePushWhileOpen } from '../chat/live';
 import { OrderChat } from '../chat/order-chat';
-import { CodeEntry, type HandoverLabels } from '../orders/handover';
+import { CodeEntry, type HandoverLabels, RestaurantCode } from '../orders/handover';
 import { trustText } from '../orders/pay-first';
 import { rupees } from '../restaurant/shared';
 import { type TextKey, useT } from './i18n';
@@ -206,11 +206,13 @@ function OrderCard({ order: o, slug, onChat }: { order: MessOrderDto; slug: stri
       ? ''
       : o.handoverHow === 'code'
         ? t('handedCode')
-        : o.handoverHow === 'student'
-          ? t('handedStudent')
-          : o.handoverHow === 'owner'
-            ? t('handedOwner')
-            : '';
+        : o.handoverHow === 'restaurant'
+          ? t('handedRestaurant')
+          : o.handoverHow === 'student'
+            ? t('handedStudent')
+            : o.handoverHow === 'owner'
+              ? t('handedOwner')
+              : '';
   const disputeText = o.dispute
     ? `${o.dispute.kind === 'no_show' ? t('disputeNoShow') : t('disputeNotReceived')}${
         o.dispute.state === 'student'
@@ -353,6 +355,9 @@ function OrderCard({ order: o, slug, onChat }: { order: MessOrderDto; slug: stri
         >
           {t('markReady')}
         </button>
+      )}
+      {(o.status === 'accepted' || o.status === 'ready') && !o.tiffin && (
+        <RestaurantCode big code={o.restaurantCode} label={t('yourCode')} hint={t('yourCodeHint')} />
       )}
       {o.status === 'ready' && (
         <div className="flex flex-col gap-2">

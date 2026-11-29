@@ -363,7 +363,7 @@ export class SupabasePush implements PushRepository {
 const PAGE = 1000;
 
 const ORDER_COLS =
-  'id, code, mess_slug, user_id, email, lines, total, mode, address, name, phone, note, status, owner_note, ip_hash, created_at, updated_at, student_unread, owner_unread, student_read_at, owner_read_at, student_cleared_at, owner_cleared_at, last_body, last_sender, last_at, responded_at, nudged_at, ended_by, alert_note, payment, paid_at, no_show_at, accepted_at, handover_secret, handover_tries, handover_tries_on, handed_over_at, handover_how, dispute, dispute_state, disputed_at, dispute_note, tiffin_plan, tiffin_starts, tiffin_ends, discount, offer_label';
+  'id, code, mess_slug, user_id, email, lines, total, mode, address, name, phone, note, status, owner_note, ip_hash, created_at, updated_at, student_unread, owner_unread, student_read_at, owner_read_at, student_cleared_at, owner_cleared_at, last_body, last_sender, last_at, responded_at, nudged_at, ended_by, alert_note, payment, paid_at, no_show_at, accepted_at, handover_secret, handover_tries, handover_tries_on, student_tries, student_tries_on, handed_over_at, handover_how, dispute, dispute_state, disputed_at, dispute_note, tiffin_plan, tiffin_starts, tiffin_ends, discount, offer_label';
 
 const when = (v: unknown) => (v ? new Date(v as string) : null);
 
@@ -388,6 +388,8 @@ const toChatState = (r: Row): OrderChatState => ({
   handoverSecret: (r.handover_secret as string) ?? '',
   handoverTries: Number(r.handover_tries ?? 0),
   handoverTriesOn: (r.handover_tries_on as string) ?? '',
+  studentTries: Number(r.student_tries ?? 0),
+  studentTriesOn: (r.student_tries_on as string) ?? '',
   handedOverAt: when(r.handed_over_at),
   handoverHow: ((r.handover_how as string) ?? '') as OrderChatState['handoverHow'],
   dispute: ((r.dispute as string) ?? '') as OrderChatState['dispute'],
@@ -417,6 +419,8 @@ const CHAT_COLUMNS: Record<keyof OrderChatState, string> = {
   handoverSecret: 'handover_secret',
   handoverTries: 'handover_tries',
   handoverTriesOn: 'handover_tries_on',
+  studentTries: 'student_tries',
+  studentTriesOn: 'student_tries_on',
   handedOverAt: 'handed_over_at',
   handoverHow: 'handover_how',
   dispute: 'dispute',

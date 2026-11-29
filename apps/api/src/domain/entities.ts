@@ -327,6 +327,10 @@ export interface Device {
   revokedAt: Date | null;
   /** The Android app: a hash of the phone's own ID (null for browsers and older app versions). */
   phoneHash?: string | null;
+  /** Signed out at once with the student's one free switch. */
+  freeSwitch?: boolean;
+  /** The student signed out on this device (the app's phone is free for another account). */
+  signedOutAt?: Date | null;
 }
 
 export interface ActiveSession {

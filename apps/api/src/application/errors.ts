@@ -49,7 +49,7 @@ export const fail = {
   phoneInUse: () =>
     new AppError(
       ErrorCode.PhoneInUse,
-      "This phone's app is signed in to another student's account. Sign out there first, or remove this phone from that account's devices.",
+      "This phone's app was used with another student's account in the last day. Ask them to open the app on this phone and sign out (Me › Sign out), then sign in here. A phone left unused for a day is free again by itself.",
     ),
   deviceLimit: (devices: unknown) =>
     new AppError(ErrorCode.DeviceLimit, 'This account already has the maximum number of devices.', devices),

@@ -174,14 +174,20 @@ campusRoutes.post('/me/phone/check', async (c) => {
 
 campusRoutes.get('/me/mess-orders', async (c) => {
   const { principal } = await requireLive(c);
-  await seen(c, 'orders', principal.email);
+  // Only the orders screen itself, while it is on screen, says ?here=1. The header's order badge
+  // and the app's Today card ask too, but they don't show status changes, so they must not
+  // silence the "accepted" / "ready" notifications.
+  if (c.req.query('here') === '1') await seen(c, 'orders', principal.email);
   return c.json(await c.get('container').orders.mine(principal));
 });
 
 /** The student got the food ("I got it"), or confirms a handover marked without their code. */
 campusRoutes.post('/me/mess-orders/:id/received', async (c) => {
   const { principal } = await requireLive(c);
-  return c.json(await c.get('container').orders.confirmReceived(principal, c.req.param('id')));
+  // The restaurant's 4-digit code, typed at the counter (optional for older orders).
+  const body = (await c.req.json().catch(() => ({}))) as { code?: unknown };
+  const code = typeof body.code === 'string' ? body.code.trim().slice(0, 8) : '';
+  return c.json(await c.get('container').orders.confirmReceived(principal, c.req.param('id'), code));
 });
 
 /** The student contests: food that never came, or a "didn't collect". The admin decides. */

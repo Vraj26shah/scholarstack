@@ -56,7 +56,7 @@ function DeviceRow({
           {d.removalAt
             ? 'Keep device'
             : instant
-              ? 'Sign out'
+              ? 'Sign out now'
               : removalPending
                 ? 'One removal pending'
                 : 'Remove in 3 days'}
@@ -195,11 +195,26 @@ export function AccountPage() {
               {me.devices.length}/{me.maxDevices ?? 2}
             </span>
           </h2>
-          <p className="mt-2 mb-0 text-sm text-ink2 max-w-[560px]">
-            {me.instantDeviceRemoval
-              ? `As an admin you can use up to ${me.maxDevices} devices. Signing one out here takes effect straight away.`
-              : 'Use up to two devices. A removal takes effect after three days, so the device stays usable during that time.'}
-          </p>
+          {me.instantDeviceRemoval ? (
+            <p className="mt-2 mb-0 text-sm text-ink2 max-w-[560px]">
+              {`You can use up to ${me.maxDevices} devices. Signing one out here takes effect straight away.`}
+            </p>
+          ) : (
+            <div className="mt-2 flex flex-col gap-1 max-w-[560px] text-sm text-ink2">
+              <p className="m-0">
+                Your account works on two devices (the app on one phone). It keeps your notes yours: nobody
+                else can sign in with your account.
+              </p>
+              <ul className="m-0 flex flex-col gap-0.5 pl-5">
+                <li>
+                  <strong className="text-ink">Your first switch is instant</strong>
+                  {me.freeSwitch ? ': you still have it.' : ': you have already used it.'}
+                </li>
+                <li>Every switch after that takes 3 days; the old device keeps working till then.</li>
+                <li>Signing out on a device doesn't free its place; removing it here does.</li>
+              </ul>
+            </div>
+          )}
           {scheduledDevice && (
             <p className="mt-2 mb-0 rounded-xl border border-marigold/60 bg-marigold-soft px-3 py-2 text-sm text-ink">
               <strong>{scheduledDevice.label}</strong> remains signed in until{' '}
@@ -217,9 +232,11 @@ export function AccountPage() {
               confirming === d.id ? (
                 <li key={d.id} className="flex flex-wrap items-center gap-3 py-4 border-b border-line">
                   <span className="flex-1 text-sm">
-                    {me.instantDeviceRemoval ? (
+                    {me.instantDeviceRemoval || me.freeSwitch ? (
                       <>
                         Sign <strong>{d.label}</strong> out now? It will need to sign in again.
+                        {!me.instantDeviceRemoval &&
+                          ' This uses your one instant switch; later switches take 3 days.'}
                       </>
                     ) : (
                       <>
@@ -241,7 +258,7 @@ export function AccountPage() {
                   d={d}
                   busy={busy}
                   removalPending={Boolean(scheduledDevice) && !me.instantDeviceRemoval}
-                  instant={me.instantDeviceRemoval}
+                  instant={me.instantDeviceRemoval || me.freeSwitch}
                   onRemove={() => setConfirming(d.id)}
                   onCancelRemoval={() => cancelRemoval.mutate(d.id)}
                 />

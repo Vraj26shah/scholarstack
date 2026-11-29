@@ -37,23 +37,24 @@ export function ToolHeader({
   footnote?: ReactNode;
 }) {
   const { pathname } = useLocation();
-  // Inside the student app the top bar already has the back arrow and the name: just the lead.
+  // Inside the student app the top bar already has the back arrow and the tool's name, so the
+  // page starts with what the tool does and gets to the tool itself straight away.
   if (appMode() === 'student')
     return (
-      <header data-tool-header="" className="flex flex-col gap-2 pt-4 pb-6">
-        <PageTitle>{title}</PageTitle>
+      <header data-tool-header="" className="flex flex-col gap-3 pt-3 pb-3">
+        <h1 className="sr-only">{title}</h1>
         <p className="m-0 text-[15px] leading-relaxed text-ink2">{lead}</p>
         {aside}
       </header>
     );
   return (
-    <header data-tool-header="" className="flex flex-col pt-4 pb-10">
-      <BackLink fallback="/#toolbox" className="mb-5 print:hidden" />
+    <header data-tool-header="" className="flex flex-col pt-1 pb-6 sm:pt-4 sm:pb-10">
+      <BackLink fallback="/#toolbox" className="mb-3 sm:mb-5 print:hidden" />
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-3 max-w-[720px]">
-          <PageTitle>{title}</PageTitle>
-          <p className="mt-1 mb-0 text-[17px] leading-relaxed text-ink2">{lead}</p>
-          <p className="m-0 text-[14px] text-ink2">
+        <div className="flex flex-col gap-2 sm:gap-3 max-w-[720px]">
+          <PageTitle className="max-sm:!text-[34px]">{title}</PageTitle>
+          <p className="mt-0.5 sm:mt-1 mb-0 text-[15.5px] sm:text-[17px] leading-relaxed text-ink2">{lead}</p>
+          <p className="m-0 text-[13px] sm:text-[14px] text-ink2">
             <span className="font-semibold text-teal-text">Free</span>, no sign-in needed.{' '}
             {footnote ?? 'Everything you enter stays on this device.'}
           </p>
@@ -62,7 +63,7 @@ export function ToolHeader({
       </div>
       <Link
         to={`/help?topic=feature&page=${encodeURIComponent(pathname)}`}
-        className="mt-4 self-start text-[13px] font-semibold text-ink2 hover:text-ink print:hidden"
+        className="mt-4 self-start text-[13px] font-semibold text-ink2 hover:text-ink print:hidden max-sm:hidden"
       >
         Something not working? Tell us
       </Link>
@@ -78,7 +79,7 @@ export function ToolCard({
 }: { title?: string; children: ReactNode; className?: string }) {
   return (
     <section
-      className={`rounded-[18px] bg-card p-5 sm:p-6 shadow-[0_18px_34px_-26px_var(--shadow),0_0_0_1px_var(--line)] flex flex-col gap-4 min-w-0 ${className}`}
+      className={`rounded-[20px] bg-card p-4 sm:p-6 shadow-[0_18px_34px_-26px_var(--shadow),0_0_0_1px_var(--line)] flex flex-col gap-4 min-w-0 ${className}`}
     >
       {title && (
         <h2 className="m-0 font-display font-extrabold text-[24px] tracking-[-0.03em] leading-none">

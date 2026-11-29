@@ -121,8 +121,49 @@ export function ownerHandoverText(o: MessOrderDto): { text: string; bad: boolean
   }
   if (o.status !== 'done' || o.tiffin) return null;
   if (o.handoverHow === 'code') return { text: "✓ Handed over · student's code matched", bad: false };
+  if (o.handoverHow === 'restaurant')
+    return { text: '✓ Handed over · the student typed your code', bad: false };
   if (o.handoverHow === 'student') return { text: '✓ The student said they got it', bad: false };
   if (o.handoverHow === 'owner')
     return { text: 'Handed over without the code · waiting for the student to confirm', bad: false };
   return null;
+}
+
+/**
+ * The restaurant's own 4-digit code for an order or tiffin meal, on the restaurant's screen. At the
+ * counter the student can type it into their app instead of reading out theirs: either way the
+ * handover is proved for both sides.
+ */
+export function RestaurantCode({
+  code,
+  label = 'Your code',
+  hint = 'Or show this to the student: they type it to confirm they got it.',
+  big = false,
+}: {
+  code: string;
+  label?: string;
+  hint?: string;
+  big?: boolean;
+}) {
+  if (!code) return null;
+  return (
+    <div
+      className={`flex items-center justify-between gap-3 rounded-2xl bg-sunk ${big ? 'px-4 py-3' : 'px-3 py-2.5'}`}
+    >
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <span
+          className={`font-semibold uppercase tracking-[0.12em] text-ink2 ${big ? 'text-[12.5px]' : 'text-[11.5px]'}`}
+        >
+          {label}
+        </span>
+        <span className={`leading-snug text-ink2 ${big ? 'text-[14.5px]' : 'text-[12.5px]'}`}>{hint}</span>
+      </div>
+      <span
+        aria-label={`${label} ${code.split('').join(' ')}`}
+        className={`flex-none font-mono font-extrabold tabular-nums tracking-[0.25em] text-ink ${big ? 'text-[28px]' : 'text-[22px]'}`}
+      >
+        {code}
+      </span>
+    </div>
+  );
 }

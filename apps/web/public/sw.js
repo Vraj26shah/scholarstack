@@ -1,10 +1,27 @@
-// Scholars Stack offline cache. Small on purpose: it keeps the page shell and the site's own
-// code and styles (a few MB at most, capped below), so a repeat visit opens instantly and a
-// dropped connection still shows the site. It never stores notes, account data or anything
-// from /api: those always come fresh from the network.
-const CACHE = 'ss-shell-v1';
-const MAX_ASSETS = 40;
+// Scholars Stack offline cache. It keeps the page shell and all of the site's own code and styles
+// (about 2 MB, listed in /precache.json at build time), so the site and the apps open instantly
+// and work with no connection: tools, the timetable, attendance and CGPA, saved menus. It never
+// stores notes, account data or anything from /api: those always come fresh from the network.
+const CACHE = 'ss-shell-v2';
+const MAX_ASSETS = 150;
 const SHELL = '/';
+
+/** Saves every file of this build in the background (one at a time, so a slow phone isn't swamped). */
+async function precache() {
+  const cache = await caches.open(CACHE);
+  const res = await fetch('/precache.json', { cache: 'no-store' });
+  if (!res.ok) return;
+  const { files } = await res.json();
+  for (const file of files ?? []) {
+    if (await cache.match(file)) continue;
+    try {
+      const r = await fetch(file);
+      if (r.ok) await cache.put(file, r);
+    } catch {
+      return; // offline again: the rest is saved on a later visit
+    }
+  }
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -14,6 +31,11 @@ self.addEventListener('install', (event) => {
       .catch(() => {})
       .then(() => self.skipWaiting()),
   );
+});
+
+// A page asks for the full save once it has loaded (and again on each new release).
+self.addEventListener('message', (event) => {
+  if (event.data?.type === 'precache') event.waitUntil?.(precache().catch(() => {}));
 });
 
 self.addEventListener('activate', (event) => {

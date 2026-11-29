@@ -149,8 +149,48 @@ describe('handed over without a code', () => {
     clock.advance(HANDOVER.lateAfterMinutes * MIN);
     mine = (await student.call('GET', '/me/mess-orders')).json[0];
     expect(mine.canDispute).toBe('not_received');
-    const got = await student.call('POST', `/me/mess-orders/${o.id}/received`);
-    expect(got.json).toMatchObject({ status: 'done', handoverHow: 'student' });
+    // "I got it" needs the restaurant's code now: no code, or a wrong one, changes nothing.
+    expect((await student.call('POST', `/me/mess-orders/${o.id}/received`)).status).toBe(400);
+  });
+});
+
+describe("two-way codes: the student types the restaurant's code", () => {
+  it('completes the order with proof for both sides; only the restaurant sees its code', async () => {
+    const { owner, student, order, accept } = await scene();
+    const o = await order();
+    await accept(o.id);
+    const board = (await owner.call('GET', `/owner/messes/${SLUG}/orders`)).json;
+    const code = board.find((x: { id: string }) => x.id === o.id).restaurantCode as string;
+    expect(code).toMatch(/^\d{4}$/);
+    const mine = (await student.call('GET', '/me/mess-orders')).json[0];
+    expect(mine.restaurantCode).toBe('');
+    const wrong = await student.call('POST', `/me/mess-orders/${o.id}/received`, {
+      code: code === '0000' ? '1111' : '0000',
+    });
+    expect(wrong.json.error.message).toMatch(/not the restaurant's code. 4 tries left/);
+    const got = await student.call('POST', `/me/mess-orders/${o.id}/received`, { code });
+    expect(got.json).toMatchObject({ status: 'done', handoverHow: 'restaurant', canDispute: '' });
+    // Proved: the restaurant can no longer mark it "didn't collect", and the code is gone.
+    clock.advance(HANDOVER.noShowAfterMinutes * MIN);
+    expect((await owner.call('POST', `/owner/orders/${o.id}/no-show`)).status).toBe(400);
+    const after = (await owner.call('GET', `/owner/messes/${SLUG}/orders`)).json;
+    expect(after.find((x: { id: string }) => x.id === o.id)?.restaurantCode ?? '').toBe('');
+  });
+
+  it("the student's wrong codes never use up the restaurant's tries", async () => {
+    const { owner, student, order, accept } = await scene();
+    const o = await order();
+    await accept(o.id);
+    const board = (await owner.call('GET', `/owner/messes/${SLUG}/orders`)).json;
+    const code = board.find((x: { id: string }) => x.id === o.id).restaurantCode as string;
+    const bad = code === '0000' ? '1111' : '0000';
+    for (let i = 0; i < HANDOVER.triesPerDay; i++)
+      await student.call('POST', `/me/mess-orders/${o.id}/received`, { code: bad });
+    const locked = await student.call('POST', `/me/mess-orders/${o.id}/received`, { code });
+    expect(locked.json.error.message).toMatch(/Too many wrong codes/);
+    const theirs = (await student.call('GET', '/me/mess-orders')).json[0].handoverCode;
+    const handed = await owner.call('POST', `/owner/orders/${o.id}/handover`, { code: theirs });
+    expect(handed.json).toMatchObject({ status: 'done', handoverHow: 'code' });
   });
 });
 
@@ -217,6 +257,20 @@ describe('tiffin meals', () => {
     });
   });
 
+  it("the student can type the restaurant's code for today's meal instead", async () => {
+    const { owner, student, id } = await plan();
+    const sheet = (await owner.call('GET', `/owner/messes/${SLUG}/tiffin`)).json;
+    const code = sheet.lunch[0].restaurantCode as string;
+    expect(code).toMatch(/^\d{4}$/);
+    const ask = { orderId: id, day: today(), meal: 'lunch', answer: 'yes' };
+    // No code: nothing happens (a meal can't be marked received on the student's word alone).
+    expect((await student.call('POST', '/me/tiffin/confirm', ask)).status).toBe(400);
+    await student.call('POST', '/me/tiffin/confirm', { ...ask, code });
+    expect(await lunchOf(student, id)).toMatchObject({ mark: 'delivered', how: 'restaurant' });
+    const after = (await owner.call('GET', `/owner/messes/${SLUG}/tiffin`)).json;
+    expect(after.lunch[0]).toMatchObject({ mark: 'delivered', how: 'restaurant', restaurantCode: '' });
+  });
+
   it('without a code the student is asked; a "no" goes to the admin', async () => {
     const { admin, owner, student, id } = await plan();
     await student.call('POST', '/push/account', device(9));
@@ -264,12 +318,22 @@ describe('no notification for what is already on screen', () => {
     const { owner, student, order, accept } = await scene();
     await student.call('POST', '/push/account', device(5));
     const a = await order();
-    await student.call('GET', '/me/mess-orders'); // looking at it
+    await student.call('GET', '/me/mess-orders?here=1'); // looking at it
     const before = sentTo(5).length;
     await accept(a.id);
     expect(sentTo(5).length).toBe(before);
     await student.call('POST', '/me/presence/leave', { scopes: ['orders'] });
     await owner.call('PUT', `/owner/orders/${a.id}`, { status: 'ready', note: '' });
     expect(sentTo(5).length).toBe(before + 1);
+  });
+
+  it('still sends when only the header badge or the Today card asked for the orders', async () => {
+    const { student, order, accept } = await scene();
+    await student.call('POST', '/push/account', device(6));
+    const a = await order();
+    await student.call('GET', '/me/mess-orders'); // the badge, on some other page
+    const before = sentTo(6).length;
+    await accept(a.id);
+    expect(sentTo(6).length).toBe(before + 1);
   });
 });

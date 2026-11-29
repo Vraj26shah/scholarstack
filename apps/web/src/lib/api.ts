@@ -136,6 +136,7 @@ import type {
 } from '@ss/contracts';
 import { TILE_SEED_HEADER, VIEWER_TOKEN_HEADER } from '@ss/contracts';
 import { env } from './env';
+import { ordersOnScreen } from './orders-on-screen';
 
 export class ApiError extends Error {
   constructor(
@@ -278,7 +279,8 @@ export class ApiClient {
   // Orders: students order from restaurants; owners run them at /orders
   placeMessOrder = (slug: string, o: PlaceMessOrderInput) =>
     this.request<MessOrderDto>('POST', `/mess/${encodeURIComponent(slug)}/orders`, o);
-  myMessOrders = () => this.request<MessOrderDto[]>('GET', '/me/mess-orders');
+  myMessOrders = () =>
+    this.request<MessOrderDto[]>('GET', ordersOnScreen() ? '/me/mess-orders?here=1' : '/me/mess-orders');
   /** A restaurant page was opened (counted once per visitor per day for its owner). */
   messView = (slug: string) => this.request<{ ok: true }>('POST', `/mess/${encodeURIComponent(slug)}/view`);
   ownerInsights = (slug: string, period: InsightPeriod, date?: string) =>
@@ -344,8 +346,9 @@ export class ApiClient {
   ownerHandover = (id: string, h: { code?: string; withoutCode?: boolean }) =>
     this.request<MessOrderDto>('POST', `/owner/orders/${encodeURIComponent(id)}/handover`, h);
   /** The student: "I got it", or contests (food that never came, or a "didn't collect"). */
-  confirmReceived = (id: string) =>
-    this.request<MessOrderDto>('POST', `/me/mess-orders/${encodeURIComponent(id)}/received`);
+  /** "I got it": with the restaurant's 4-digit code while the order is still open. */
+  confirmReceived = (id: string, code = '') =>
+    this.request<MessOrderDto>('POST', `/me/mess-orders/${encodeURIComponent(id)}/received`, { code });
   disputeOrder = (id: string, kind: 'not_received' | 'no_show', note = '') =>
     this.request<MessOrderDto>('POST', `/me/mess-orders/${encodeURIComponent(id)}/dispute`, { kind, note });
   /** The student about one tiffin meal: got it, or didn't. Answers with their orders. */
@@ -355,6 +358,8 @@ export class ApiClient {
     meal: 'lunch' | 'dinner';
     makeupFor: string;
     answer: 'yes' | 'no';
+    /** The restaurant's code for this meal ("I got it" for today's meal). */
+    code?: string;
   }) => this.request<MessOrderDto[]>('POST', '/me/tiffin/confirm', m);
   /** Left the order screens: notifications about them come again. */
   presenceLeave = (scopes: string[]) => this.request<{ ok: true }>('POST', '/me/presence/leave', { scopes });
@@ -574,6 +579,11 @@ export class ApiClient {
   me = () => this.request<MeDto>('GET', '/me');
   updateName = (fullName: string) => this.request<MeDto>('PATCH', '/me', { fullName });
   removeDevice = (id: string) => this.request<MeDto>('DELETE', `/me/devices/${id}`);
+  /** Is the one free (instant) device switch still there, and is a removal already on its way? */
+  deviceSwitch = () =>
+    this.request<{ freeSwitch: boolean; cooldownUntil: string | null }>('GET', '/me/device-switch');
+  /** Signing out here: the app lets go of the phone, so anyone can sign in on it next. */
+  signOutHere = () => this.request<{ ok: true }>('POST', '/me/sign-out');
   cancelDeviceRemoval = (id: string) => this.request<MeDto>('POST', `/me/devices/${id}/cancel-removal`);
   setEmailOptIn = (emailOptIn: boolean) => this.request<MeDto>('PUT', '/me/email', { emailOptIn });
   shelf = () => this.request<ShelfItemDto[]>('GET', '/me/shelf');

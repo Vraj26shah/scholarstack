@@ -34,6 +34,9 @@
 /version.json
   Cache-Control: no-store
 
+/precache.json
+  Cache-Control: no-store
+
 /download/*
   Content-Type: application/vnd.android.package-archive
   Content-Disposition: attachment

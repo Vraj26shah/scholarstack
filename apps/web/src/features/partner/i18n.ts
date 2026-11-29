@@ -119,6 +119,19 @@ const T = {
   },
   withoutCodeYes: { hi: 'हाँ, बिना कोड के दें', en: 'Yes, without code' },
   back: { hi: 'वापस', en: 'Back' },
+  updateTitle: { hi: 'ऐप का नया वर्ज़न आ गया है', en: 'A new version of the app is ready' },
+  updateBody: {
+    hi: 'बैक बटन अब ठीक चलता है और ऐप तेज़ है। एक बार अपडेट करें, आपका डेटा वैसा ही रहेगा।',
+    en: 'The Back button works properly now. Update once; your data stays as it is.',
+  },
+  updateNow: { hi: 'अभी अपडेट करें', en: 'Update now' },
+  updateInChrome: {
+    hi: 'यह लिंक Chrome में खोलें, फिर डाउनलोड हुई फ़ाइल पर टैप करें:',
+    en: 'Open this link in Chrome, then tap the downloaded file:',
+  },
+  copyLink: { hi: 'लिंक कॉपी करें', en: 'Copy link' },
+  copied: { hi: 'कॉपी हो गया', en: 'Copied' },
+  later: { hi: 'बाद में', en: 'Later' },
   needsLook: { hi: 'ध्यान दें', en: 'Needs a look' },
   phoneAfterAccept: {
     hi: 'ऑर्डर स्वीकार करने पर नंबर दिखेगा। तब तक चैट करें।',
@@ -129,6 +142,15 @@ const T = {
   typeLateCode: { hi: 'कोड मिल गया? डालें', en: 'Got the code? Type it' },
   handedCode: { hi: '✓ दे दिया · कोड सही था', en: '✓ Handed over · code matched' },
   handedStudent: { hi: '✓ छात्र ने कहा खाना मिल गया', en: '✓ The student said they got it' },
+  handedRestaurant: {
+    hi: '✓ दे दिया · छात्र ने आपका कोड डाला',
+    en: '✓ Handed over · the student typed your code',
+  },
+  yourCode: { hi: 'आपका कोड', en: 'Your code' },
+  yourCodeHint: {
+    hi: 'या यह कोड छात्र को दिखाएँ: वह अपने फ़ोन में डालकर बताएगा कि खाना मिल गया।',
+    en: 'Or show this to the student: they type it to confirm they got it.',
+  },
   handedOwner: {
     hi: 'बिना कोड के दिया · छात्र की पुष्टि का इंतज़ार',
     en: 'Handed over without code · waiting for the student',

@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './app/App';
 import { initAnalytics } from './lib/analytics';
+import './lib/back-button';
 import { installOfflineCache } from './lib/offline-cache';
 import { installProblemReporting } from './lib/problems';
 import { installReleaseSync } from './lib/release-sync';

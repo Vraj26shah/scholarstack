@@ -1,3 +1,4 @@
+import type { DeviceDto } from '@ss/contracts';
 import { type ReactNode, useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { ApiError, api, friendly } from '../../lib/api';
@@ -172,12 +173,9 @@ export function AuthCallbackPage() {
 
 /** Global sheets for the session rules: signed out elsewhere and device limit. */
 export function SessionSheets() {
-  const { status, blockingDevices, replacedReason, signOut, me, setMe, claim } = useSession();
+  const { status, blockingDevices, replacedReason, signOut, claim } = useSession();
   const navigate = useNavigate();
   const [retrying, setRetrying] = useState(false);
-  const [removingDevice, setRemovingDevice] = useState<string | null>(null);
-  const [removeError, setRemoveError] = useState<string | null>(null);
-  const [removalNotice, setRemovalNotice] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
   // Refused because the student app is already signed in on another phone (one phone at a time).
   const appElsewhere =
@@ -228,133 +226,227 @@ export function SessionSheets() {
         </p>
       </Sheet>
 
-      <Sheet
+      <DeviceLimitSheet
         open={status === 'device-limit'}
-        dismissible={false}
-        title={appElsewhere ? 'The app is on another phone.' : 'Two devices already.'}
-      >
-        {(() => {
-          const when = (iso: string) =>
-            new Date(iso).toLocaleString([], {
-              day: 'numeric',
-              month: 'short',
-              hour: 'numeric',
-              minute: '2-digit',
-            });
-          const freeAt = blockingDevices
-            .map((d) => d.removalAt)
-            .filter((x): x is string => Boolean(x))
-            .sort()[0];
-          const ready = freeAt ? new Date(freeAt).getTime() <= now : false;
-          return freeAt ? (
-            <div role="status" className="rounded-2xl bg-mist/50 px-4 py-3 flex flex-col gap-1">
-              <span className="text-[13px] text-ink2">
-                {ready ? 'A slot is free now' : 'You can sign in here from'}
-              </span>
-              <span className="font-display text-[22px] font-extrabold leading-tight">
-                {ready ? 'Tap “Try again”.' : when(freeAt)}
-              </span>
-            </div>
-          ) : (
-            <p className="m-0 text-[15px] leading-relaxed text-ink2">
-              {appElsewhere
-                ? 'The Scholars Stack app works on one phone at a time. Sign it out on that phone, or pick it below: it keeps working for three days, then this phone can sign in. The website still works on two devices.'
-                : 'Your account is signed in on two devices. Pick one to sign out; it keeps working for three days, then this device can sign in.'}
-            </p>
-          );
-        })()}
-        <ul className="list-none m-0 p-0 flex flex-col gap-2">
-          {blockingDevices.map((d) => {
-            const anyScheduled = blockingDevices.some((device) => Boolean(device.removalAt));
-            const cooling = Boolean(
-              me?.deviceCooldownUntil && new Date(me.deviceCooldownUntil).getTime() > now,
-            );
-            return (
-              <li
-                key={d.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-sunk px-3.5 py-3 text-sm"
-              >
-                <span className="min-w-0">
-                  <span className="block font-semibold">{d.label}</span>
-                  <span className="text-ink2">
-                    Last used{' '}
-                    {new Date(d.lastSeenAt).toLocaleDateString([], { day: 'numeric', month: 'short' })}
-                  </span>
-                  {d.removalAt && (
-                    <span className="block text-marigold-text">
-                      Signs out{' '}
-                      {new Date(d.removalAt).toLocaleString([], {
-                        day: 'numeric',
-                        month: 'short',
-                        hour: 'numeric',
-                        minute: '2-digit',
-                      })}
-                    </span>
-                  )}
-                </span>
-                {!d.removalAt && !anyScheduled && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={removingDevice !== null || cooling}
-                    onClick={async () => {
-                      setRemovingDevice(d.id);
-                      setRemoveError(null);
-                      setRemovalNotice(null);
-                      try {
-                        const updatedMe = await api.removeDevice(d.id);
-                        setMe(updatedMe);
-                        useSession.setState({ blockingDevices: updatedMe.devices });
-                        setRemovalNotice(`${d.label} keeps working until then; nothing else to do.`);
-                      } catch (error) {
-                        setRemoveError(friendly(error));
-                      } finally {
-                        setRemovingDevice(null);
-                      }
-                    }}
-                  >
-                    {removingDevice === d.id ? 'Scheduling…' : 'Sign this one out'}
-                  </Button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        <p className="m-0 text-[13px] leading-relaxed text-ink2">
-          Using the same phone or laptop as before? It's recognised by itself once its old sign-in hasn't been
-          used for a day.
+        devices={blockingDevices}
+        appElsewhere={appElsewhere}
+        now={now}
+        onSignedOut={signInAgain}
+      />
+
+      <Sheet open={status === 'phone-in-use'} dismissible={false} title="This phone is in use.">
+        <p className="m-0 text-[15px] leading-relaxed text-ink2">
+          The Scholars Stack app on this phone is still signed in to another student's account. One phone is
+          one student, so nobody can use someone else's account by accident.
         </p>
-        {removeError && (
-          <p role="alert" className="m-0 text-sm text-blush-text">
-            {removeError}
-          </p>
-        )}
-        {removalNotice && (
-          <p role="status" className="m-0 rounded-xl bg-mist px-3 py-2 text-sm text-ink">
-            {removalNotice}
-          </p>
-        )}
+        <ol className="m-0 flex flex-col gap-2 pl-5 text-[14.5px] leading-relaxed text-ink">
+          <li>
+            Ask them to open the app on this phone and go to <strong>Me › Sign out</strong>. Then sign in
+            here: it works straight away.
+          </li>
+          <li>Or wait: a phone the other account hasn't used for a day is free again by itself.</li>
+        </ol>
         <Button
           variant="mist"
+          size="lg"
           disabled={retrying}
           onClick={async () => {
             setRetrying(true);
-            setRemoveError(null);
             try {
               await claim();
-            } catch (error) {
-              setRemoveError(friendly(error));
+            } catch {
+              // still in use: the sheet stays
             } finally {
               setRetrying(false);
             }
           }}
         >
-          {retrying ? 'Checking…' : 'Try again'}
+          {retrying ? 'Checking…' : 'They signed out · Try again'}
         </Button>
         <Button variant="ghost" onClick={signInAgain}>
-          Sign out on this device
+          Use another account
         </Button>
       </Sheet>
     </>
+  );
+}
+
+/**
+ * The account is on its most devices and this one wants in. The student picks a device to sign
+ * out. The first time ever it goes at once (their one free switch) and this device signs in
+ * straight away; after that a switch takes three days. Everything is said before they tap.
+ */
+function DeviceLimitSheet({
+  open,
+  devices,
+  appElsewhere,
+  now,
+  onSignedOut,
+}: {
+  open: boolean;
+  devices: DeviceDto[];
+  appElsewhere: boolean;
+  now: number;
+  onSignedOut: () => Promise<void>;
+}) {
+  const { setMe, claim } = useSession();
+  const [info, setInfo] = useState<{ freeSwitch: boolean; cooldownUntil: string | null } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    setInfo(null);
+    setError(null);
+    setNotice(null);
+    api
+      .deviceSwitch()
+      .then(setInfo)
+      .catch(() => setInfo({ freeSwitch: false, cooldownUntil: null }));
+  }, [open]);
+
+  const when = (iso: string) =>
+    new Date(iso).toLocaleString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+      timeZone: 'Asia/Kolkata',
+    });
+  const scheduled = devices.find((d) => d.removalAt);
+  const freeAt = scheduled?.removalAt ?? null;
+  const ready = freeAt ? new Date(freeAt).getTime() <= now : false;
+  const free = !!info?.freeSwitch;
+  const howMany = appElsewhere ? 'one phone' : `${devices.length} devices`;
+
+  const pick = async (d: DeviceDto) => {
+    setBusy(d.id);
+    setError(null);
+    setNotice(null);
+    try {
+      const me = await api.removeDevice(d.id);
+      setMe(me);
+      const still = me.devices.find((x) => x.id === d.id);
+      if (!still) {
+        // Signed out at once (the free switch): this device takes its place now.
+        setNotice(`${d.label} is signed out. Signing you in here…`);
+        await claim();
+        return;
+      }
+      useSession.setState({ blockingDevices: me.devices });
+      setNotice(
+        `${d.label} keeps working until ${still.removalAt ? when(still.removalAt) : 'then'}. After that, open the app here and tap “Try again”.`,
+      );
+      setInfo((i) => (i ? { ...i, freeSwitch: false } : i));
+    } catch (e) {
+      setError(friendly(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  return (
+    <Sheet
+      open={open}
+      dismissible={false}
+      title={appElsewhere ? 'The app is on another phone.' : 'Your account is on two devices.'}
+    >
+      {freeAt ? (
+        <div role="status" className="rounded-2xl bg-mist/50 px-4 py-3 flex flex-col gap-1">
+          <span className="text-[13px] text-ink2">
+            {ready ? 'A place is free now' : 'You can sign in here from'}
+          </span>
+          <span className="font-display text-[22px] font-extrabold leading-tight">
+            {ready ? 'Tap “Try again”.' : when(freeAt)}
+          </span>
+        </div>
+      ) : (
+        <p className="m-0 text-[15px] leading-relaxed text-ink2">
+          {appElsewhere
+            ? 'The Scholars Stack app works on one phone at a time (the website on two devices). '
+            : `Each account works on ${howMany} at most, so nobody else can use yours. `}
+          {info === null
+            ? 'Checking your options…'
+            : free
+              ? 'Pick the one to sign out. This first time it signs out right away and you continue here.'
+              : 'Pick the one to sign out. It keeps working for 3 days, then this device can sign in.'}
+        </p>
+      )}
+
+      {!freeAt && info !== null && (
+        <div
+          className={`rounded-2xl px-4 py-3 text-[13.5px] leading-relaxed ${free ? 'bg-teal/10 text-ink' : 'bg-sunk text-ink2'}`}
+        >
+          <p className="m-0 font-semibold text-ink">How switching devices works</p>
+          <ul className="m-0 mt-1 flex flex-col gap-0.5 pl-4">
+            <li>Your first switch is instant{free ? ' (you have it now)' : ' (you have used it)'}.</li>
+            <li>Every switch after that takes 3 days; the old device keeps working till then.</li>
+            <li>Signing out on a device doesn't free its place; switching does.</li>
+          </ul>
+        </div>
+      )}
+
+      <ul className="list-none m-0 p-0 flex flex-col gap-2">
+        {devices.map((d) => (
+          <li
+            key={d.id}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-sunk px-3.5 py-3 text-sm"
+          >
+            <span className="min-w-0">
+              <span className="block font-semibold">{d.label}</span>
+              <span className="text-ink2">
+                Last used{' '}
+                {new Date(d.lastSeenAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
+              </span>
+              {d.removalAt && <span className="block text-marigold-text">Signs out {when(d.removalAt)}</span>}
+            </span>
+            {!d.removalAt && !scheduled && info !== null && (
+              <Button
+                variant={free ? 'brand' : 'outline'}
+                size="sm"
+                disabled={busy !== null}
+                onClick={() => void pick(d)}
+              >
+                {busy === d.id ? 'Signing out…' : free ? 'Sign out now' : 'Sign out in 3 days'}
+              </Button>
+            )}
+          </li>
+        ))}
+      </ul>
+      <p className="m-0 text-[13px] leading-relaxed text-ink2">
+        Same phone or laptop as before? It's recognised by itself once its old sign-in hasn't been used for a
+        day.
+      </p>
+      {error && (
+        <p role="alert" className="m-0 text-sm text-blush-text">
+          {error}
+        </p>
+      )}
+      {notice && (
+        <p role="status" className="m-0 rounded-xl bg-mist px-3 py-2 text-sm text-ink">
+          {notice}
+        </p>
+      )}
+      <Button
+        variant="mist"
+        disabled={busy !== null}
+        onClick={async () => {
+          setBusy('retry');
+          setError(null);
+          try {
+            await claim();
+          } catch (e) {
+            setError(friendly(e));
+          } finally {
+            setBusy(null);
+          }
+        }}
+      >
+        {busy === 'retry' ? 'Checking…' : 'Try again'}
+      </Button>
+      <Button variant="ghost" onClick={() => void onSignedOut()}>
+        Sign out on this device
+      </Button>
+    </Sheet>
   );
 }

@@ -1026,12 +1026,7 @@ set search_path = public
 as $$
 begin
   perform 1 from public.profiles where id = new.user_id for update;
-  if (
-    select count(*)
-    from public.devices
-    where user_id = new.user_id
-      and (revoked_at is null or revoked_at > now())
-  ) >= 2 then
+  if (select count(*) from public.devices where user_id = new.user_id and revoked_at is null) >= 2 then
     raise exception 'SS_DEVICE_LIMIT' using errcode = '23514';
   end if;
   return new;
@@ -3723,71 +3718,68 @@ end $$;
 $m$;
   insert into supabase_migrations.schema_migrations (version, name) values ('20261104000500', 'correct_course_years_and_programmes');
 end $migration$;
+
 -- ═══ 20261106000100_scheduled_device_removal ═══
-do $migration$
-begin
+do $migration$ begin
   if exists (select 1 from supabase_migrations.schema_migrations where version = '20261106000100') then
     raise notice 'skip 20261106000100';
-  else
-    execute $m$
-      create or replace function public.enforce_two_device_limit()
-      returns trigger
-      language plpgsql
-      security definer
-      set search_path = public
-      as $$
-      begin
-        perform 1 from public.profiles where id = new.user_id for update;
-        if (
-          select count(*)
-          from public.devices
-          where user_id = new.user_id
-            and (revoked_at is null or revoked_at > now())
-        ) >= 2 then
-          raise exception 'SS_DEVICE_LIMIT' using errcode = '23514';
-        end if;
-        return new;
-      end;
-      $$;
-    $m$;
-    insert into supabase_migrations.schema_migrations (version, name)
-      values ('20261106000100', 'scheduled_device_removal');
+    return;
   end if;
+  execute $m$-- A device stays active during its three-day removal grace period. Count scheduled
+-- removals as active until their timestamp so sign-in cannot claim the slot early.
+create or replace function public.enforce_two_device_limit()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  perform 1 from public.profiles where id = new.user_id for update;
+  if (
+    select count(*)
+    from public.devices
+    where user_id = new.user_id
+      and (revoked_at is null or revoked_at > now())
+  ) >= 2 then
+    raise exception 'SS_DEVICE_LIMIT' using errcode = '23514';
+  end if;
+  return new;
+end;
+$$;
+$m$;
+  insert into supabase_migrations.schema_migrations (version, name) values ('20261106000100', 'scheduled_device_removal');
 end $migration$;
 
 -- ═══ 20261107000200_course_offered_to ═══
-do $migration$
-begin
+do $migration$ begin
   if exists (select 1 from supabase_migrations.schema_migrations where version = '20261107000200') then
     raise notice 'skip 20261107000200';
-  else
-    execute $m$
-      -- One course (one set of notes in R2) can be offered to several batches and programmes.
-      -- By default a course follows the term's course list by its code (e.g. CSE3003 → 2024 BCE and
-      -- 2025 BCY) plus the batch and programmes it was filed under. When an admin picks the drawers
-      -- by hand, the choice is kept here as [{"batchYear": 2025, "branchSlug": "bce"}, ...].
-      alter table public.courses add column if not exists offered_to jsonb;
-      
-      do $$
-      begin
-        if not exists (
-          select 1 from pg_constraint where conname = 'courses_offered_to_is_array'
-        ) then
-          alter table public.courses
-            add constraint courses_offered_to_is_array
-            check (offered_to is null or jsonb_typeof(offered_to) = 'array');
-        end if;
-      end $$;
-      
-      comment on column public.courses.offered_to is
-        'Admin-chosen drawers [{batchYear, branchSlug}]; null = follow the course list and filing.';
-    $m$;
-    insert into supabase_migrations.schema_migrations (version, name)
-      values ('20261107000200', 'course_offered_to');
+    return;
   end if;
+  execute $m$-- One course (one set of notes in R2) can be offered to several batches and programmes.
+-- By default a course follows the term's course list by its code (e.g. CSE3003 → 2024 BCE and
+-- 2025 BCY) plus the batch and programmes it was filed under. When an admin picks the drawers
+-- by hand, the choice is kept here as [{"batchYear": 2025, "branchSlug": "bce"}, ...].
+alter table public.courses add column if not exists offered_to jsonb;
+
+do $$
+begin
+  if not exists (
+    select 1 from pg_constraint where conname = 'courses_offered_to_is_array'
+  ) then
+    alter table public.courses
+      add constraint courses_offered_to_is_array
+      check (offered_to is null or jsonb_typeof(offered_to) = 'array');
+  end if;
+end $$;
+
+comment on column public.courses.offered_to is
+  'Admin-chosen drawers [{batchYear, branchSlug}]; null = follow the course list and filing.';
+$m$;
+  insert into supabase_migrations.schema_migrations (version, name) values ('20261107000200', 'course_offered_to');
 end $migration$;
 
--- === 20261108000100_support_query_minimum_lengths ===
+-- ═══ 20261108000100_support_query_minimum_lengths ═══
 do $migration$ begin
   if exists (select 1 from supabase_migrations.schema_migrations where version = '20261108000100') then
     raise notice 'skip 20261108000100';
@@ -3808,7 +3800,7 @@ $m$;
   insert into supabase_migrations.schema_migrations (version, name) values ('20261108000100', 'support_query_minimum_lengths');
 end $migration$;
 
--- === 20261109000100_flexible_bundles_and_offers ===
+-- ═══ 20261109000100_flexible_bundles_and_offers ═══
 do $migration$ begin
   if exists (select 1 from supabase_migrations.schema_migrations where version = '20261109000100') then
     raise notice 'skip 20261109000100';
@@ -3867,7 +3859,7 @@ $m$;
   insert into supabase_migrations.schema_migrations (version, name) values ('20261109000100', 'flexible_bundles_and_offers');
 end $migration$;
 
--- === 20261109000200_drawer_packs ===
+-- ═══ 20261109000200_drawer_packs ═══
 do $migration$ begin
   if exists (select 1 from supabase_migrations.schema_migrations where version = '20261109000200') then
     raise notice 'skip 20261109000200';
@@ -3897,7 +3889,7 @@ $m$;
   insert into supabase_migrations.schema_migrations (version, name) values ('20261109000200', 'drawer_packs');
 end $migration$;
 
--- === 20261109000300_course_descriptions ===
+-- ═══ 20261109000300_course_descriptions ═══
 do $migration$ begin
   if exists (select 1 from supabase_migrations.schema_migrations where version = '20261109000300') then
     raise notice 'skip 20261109000300';
@@ -4091,7 +4083,7 @@ $m$;
   insert into supabase_migrations.schema_migrations (version, name) values ('20261109000300', 'course_descriptions');
 end $migration$;
 
--- === 20261109000400_more_course_descriptions ===
+-- ═══ 20261109000400_more_course_descriptions ═══
 do $migration$ begin
   if exists (select 1 from supabase_migrations.schema_migrations where version = '20261109000400') then
     raise notice 'skip 20261109000400';
@@ -4365,7 +4357,6 @@ comment on column public.course_units.preview_files is
 $m$;
   insert into supabase_migrations.schema_migrations (version, name) values ('20261120000100', 'unit_preview_files');
 end $migration$;
-
 
 -- ═══ 20261122000100_promo_new_students_only ═══
 do $migration$ begin
@@ -6291,4 +6282,76 @@ revoke execute on function public.admin_activity(timestamptz, int) from public, 
 grant execute on function public.admin_activity(timestamptz, int) to service_role;
 $m$;
   insert into supabase_migrations.schema_migrations (version, name) values ('20261128000100', 'retention');
+end $migration$;
+-- ═══ 20261129000100_restaurant_handover_code ═══
+do $migration$ begin
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261129000100') then
+    raise notice 'skip 20261129000100';
+    return;
+  end if;
+  execute $m$-- ════════════════════════════════════════════════════════════════════════════
+-- Two-way handover codes: the restaurant has a code too
+--
+-- Each open order now has two 4-digit codes, both made from mess_orders.handover_secret on the
+-- server: the student's (shown only to the student) and the restaurant's (shown only to the
+-- restaurant). At the counter either side types the other's code, and that completes the order:
+--   handover_how 'code'       = the restaurant typed the student's code
+--   handover_how 'restaurant' = the student typed the restaurant's code ("I got it" with proof)
+-- Tiffin meals work the same way, one pair of codes per meal (tiffin_marks.how 'restaurant').
+-- student_tries / student_tries_on: the student's wrong restaurant codes per campus day, kept apart
+-- from the restaurant's tries so neither side can use up the other's.
+--
+-- Safe to run more than once. Rollback:
+--   alter table public.mess_orders drop column if exists student_tries,
+--     drop column if exists student_tries_on;
+--   (and re-create mess_orders_handover without 'restaurant')
+-- ════════════════════════════════════════════════════════════════════════════
+
+alter table public.mess_orders add column if not exists student_tries int not null default 0;
+alter table public.mess_orders add column if not exists student_tries_on text not null default '';
+alter table public.mess_orders drop constraint if exists mess_orders_handover;
+alter table public.mess_orders add constraint mess_orders_handover check (
+  handover_how in ('', 'code', 'student', 'owner', 'restaurant')
+  and dispute in ('', 'not_received', 'no_show')
+  and dispute_state in ('', 'open', 'student', 'owner', 'settled')
+  and char_length(dispute_note) <= 300
+  and char_length(handover_secret) <= 64
+  and handover_tries between 0 and 1000
+  and student_tries between 0 and 1000
+);
+
+alter table public.tiffin_marks drop constraint if exists tiffin_marks_handover;
+alter table public.tiffin_marks add constraint tiffin_marks_handover check (
+  how in ('', 'code', 'student', 'owner', 'restaurant')
+  and confirm in ('', 'yes', 'no')
+  and decided in ('', 'student', 'owner')
+);
+$m$;
+  insert into supabase_migrations.schema_migrations (version, name) values ('20261129000100', 'restaurant_handover_code');
+end $migration$;
+-- ═══ 20261129000200_device_free_switch ═══
+do $migration$ begin
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261129000200') then
+    raise notice 'skip 20261129000200';
+    return;
+  end if;
+  execute $m$-- ════════════════════════════════════════════════════════════════════════════
+-- One free device switch per student
+--
+-- When a student's account is full and they sign in on a new phone or laptop, the first time they
+-- may sign one of their devices out at once (devices.free_switch marks the device that used it).
+-- Every switch after that takes the usual three days.
+-- devices.signed_out_at: the student signed out on this device. The app's phone is then free for
+-- another account; the device stays on its own account's list (so signing out never skips the
+-- three-day rule) and is theirs again when they sign back in on it.
+--
+-- Safe to run more than once. Rollback:
+--   alter table public.devices drop column if exists free_switch, drop column if exists signed_out_at;
+-- ════════════════════════════════════════════════════════════════════════════
+
+alter table public.devices add column if not exists free_switch boolean not null default false;
+alter table public.devices add column if not exists signed_out_at timestamptz;
+create index if not exists devices_free_switch on public.devices (user_id) where free_switch;
+$m$;
+  insert into supabase_migrations.schema_migrations (version, name) values ('20261129000200', 'device_free_switch');
 end $migration$;

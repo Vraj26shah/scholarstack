@@ -56,11 +56,14 @@ import { fail } from './errors';
 import type { FeeService } from './fee-service';
 import {
   ORDER_SCOPE,
+  RESTAURANT_SCOPE,
   handoverCode,
   mealScope,
   newHandoverSecret,
   noShowCounts,
+  restaurantMealScope,
   studentOptions,
+  studentTriesToday,
   triesToday,
 } from './handover';
 import type { OrderEvents } from './order-events';
@@ -151,6 +154,11 @@ export const toDto = (
     handoverCode:
       viewer === 'student' && !o.tiffin && ['placed', 'accepted', 'ready'].includes(o.status)
         ? handoverCode(c.handoverSecret, ORDER_SCOPE)
+        : '',
+    // The restaurant's code is the restaurant's alone, while the food is still to be handed over.
+    restaurantCode:
+      viewer === 'owner' && !o.tiffin && ['accepted', 'ready'].includes(o.status)
+        ? handoverCode(c.handoverSecret, RESTAURANT_SCOPE)
         : '',
     handoverHow: c.handoverHow,
     handedOverAt: c.handedOverAt?.toISOString() ?? null,
@@ -833,6 +841,10 @@ export class OrderService {
       mark,
       how: mark ? (fullMark(o.id, day, meal, makeupFor)?.how ?? '') : '',
       confirm: mark ? (fullMark(o.id, day, meal, makeupFor)?.confirm ?? '') : '',
+      restaurantCode:
+        day === today && mark !== 'delivered' && o.chat.handoverSecret
+          ? handoverCode(o.chat.handoverSecret, restaurantMealScope(day, meal, makeupFor))
+          : '',
       makeupFor,
       makeupUntil: makeupFor ? makeupUntil(makeupFor) : '',
       record: recordOf(o),
@@ -967,7 +979,8 @@ export class OrderService {
       }
       // Already proved (code, or the student's own word): marking it again without a code changes nothing.
       const proved =
-        existing?.status === 'delivered' && (existing.how === 'code' || existing.how === 'student');
+        existing?.status === 'delivered' &&
+        (existing.how === 'code' || existing.how === 'student' || existing.how === 'restaurant');
       if (!(proved && how !== 'code')) {
         await this.extras.tiffinMarks.set({ ...key, status: 'delivered', how, confirm: '', decided: '' });
         if (existing?.confirm === 'no')
@@ -1082,11 +1095,41 @@ export class OrderService {
       !m.decided &&
       (!m.markedAt || now.getTime() - m.markedAt.getTime() <= HANDOVER.answerHours * 3600_000);
     if (input.answer === 'yes') {
-      if (!m) {
+      if (!m || (m.status === 'missed' && m.day === today && input.code)) {
         if (input.day !== today) throw fail.badRequest("You can only say so for today's meal.");
         await this.checkMeal(order, input, true);
-        await this.extras.tiffinMarks.set({ ...key, status: 'delivered', how: 'student' });
-        await this.say(order, `${label} on ${input.day}: the student says they got it.`, 'student');
+        // With codes (every plan since 27 Nov): the restaurant's code for this meal is the proof,
+        // so nobody can mark a meal received that never came, or "missed" one that did.
+        const secret = order.chat.handoverSecret;
+        let how: 'restaurant' | 'student' = 'student';
+        if (secret) {
+          if (!input.code) throw fail.badRequest("Type the restaurant's 4-digit code for this meal.");
+          const tries = studentTriesToday(order, today);
+          if (tries >= HANDOVER.triesPerDay)
+            throw fail.badRequest(
+              'Too many wrong codes today. Tell the restaurant your code instead: they type it in.',
+            );
+          if (
+            input.code !== handoverCode(secret, restaurantMealScope(input.day, input.meal, input.makeupFor))
+          ) {
+            await this.orders.patch(order.id, { studentTries: tries + 1, studentTriesOn: today });
+            const left = HANDOVER.triesPerDay - tries - 1;
+            throw fail.badRequest(
+              left > 0
+                ? `That's not the restaurant's code for this ${input.meal}. ${left} ${left === 1 ? 'try' : 'tries'} left today.`
+                : 'That code is wrong too. Tell the restaurant your code instead: they type it in.',
+            );
+          }
+          how = 'restaurant';
+        }
+        await this.extras.tiffinMarks.set({ ...key, status: 'delivered', how, confirm: '', decided: '' });
+        await this.say(
+          order,
+          how === 'restaurant'
+            ? `${label} on ${input.day}: handed over. The student typed the restaurant's code.`
+            : `${label} on ${input.day}: the student says they got it.`,
+          'student',
+        );
       } else if (answerable) {
         if (m.confirm !== 'yes') {
           await this.extras.tiffinMarks.set({ ...m, confirm: 'yes' });
@@ -1127,7 +1170,14 @@ export class OrderService {
   // ── Handover from the student's side, and contests ──
 
   /** The student says they got the food: the order is done (or a handover without code is confirmed). */
-  async confirmReceived(p: Principal, id: string): Promise<MessOrderDto> {
+  /**
+   * "I got it". While the food is still to be handed over, the student types the restaurant's
+   * 4-digit code (on the restaurant's screen at the counter): proof for both sides, so a student
+   * can't close an order they never collected, and a restaurant can't later mark it "didn't
+   * collect". Orders from before codes, and confirming a handover the restaurant already marked,
+   * need no code.
+   */
+  async confirmReceived(p: Principal, id: string, code = ''): Promise<MessOrderDto> {
     const order = await this.orders.find(id);
     if (!order || order.userId !== p.userId) throw fail.notFound('That order');
     const mess = await this.messes.find(order.messSlug);
@@ -1136,13 +1186,40 @@ export class OrderService {
       throw fail.badRequest('There is nothing to confirm on this order.');
     let saved: MessOrderRecord | null;
     if (order.status === 'accepted' || order.status === 'ready') {
+      const c = order.chat;
+      let how: 'restaurant' | 'student' = 'student';
+      if (c.handoverSecret) {
+        if (!/^\d{4}$/.test(code)) throw fail.badRequest("Type the restaurant's 4-digit code.");
+        const today = campusClock(now).date;
+        const tries = studentTriesToday(order, today);
+        if (tries >= HANDOVER.triesPerDay)
+          throw fail.badRequest(
+            'Too many wrong codes today. Tell the restaurant your code instead: they type it in.',
+          );
+        if (code !== handoverCode(c.handoverSecret, RESTAURANT_SCOPE)) {
+          await this.orders.patch(id, { studentTries: tries + 1, studentTriesOn: today });
+          const left = HANDOVER.triesPerDay - tries - 1;
+          throw fail.badRequest(
+            left > 0
+              ? `That's not the restaurant's code. ${left} ${left === 1 ? 'try' : 'tries'} left today.`
+              : 'That code is wrong too. Tell the restaurant your code instead: they type it in.',
+          );
+        }
+        how = 'restaurant';
+      }
       saved = await this.orders.patch(
         id,
-        { status: 'done', handoverHow: 'student', handedOverAt: now },
+        { status: 'done', handoverHow: how, handedOverAt: now },
         order.status,
       );
       if (!saved) throw fail.badRequest('This order just changed. Look again.');
-      await this.say(saved, 'The student says they got it.', 'student');
+      await this.say(
+        saved,
+        how === 'restaurant'
+          ? "Handed over. The student typed the restaurant's code."
+          : 'The student says they got it.',
+        'student',
+      );
     } else {
       const withdrawn = order.chat.dispute === 'not_received' && order.chat.disputeState === 'open';
       saved = await this.orders.patch(id, {
