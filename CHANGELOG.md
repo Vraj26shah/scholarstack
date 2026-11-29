@@ -4,6 +4,9 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Download page: student app only (29 Nov)
+- The SS Partner (restaurant) download is no longer shown on /get-app. The file stays at its address for owners who are sent the link, and for the Partner app's update card.
+
 ### Admin: ready-to-send app launch email (29 Nov)
 - **Admin → Emails → Ready to send**: the "Scholars Stack is now an app" email (Timetable maker with class reminders, Attendance calculator, CGPA calculator, download button to /get-app) shown in full; "Open in the composer" fills it in to read, test and send. Nothing is sent until Send is pressed there.
 

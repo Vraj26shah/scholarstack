@@ -1,4 +1,3 @@
-import { Link } from 'react-router-dom';
 import { isNativeApp } from '../../lib/app-mode';
 import { APP_RELEASE } from '../../lib/app-release';
 import { BackLink } from '../../shared/ui/back-link';
@@ -100,27 +99,6 @@ export default function GetAppPage() {
             </p>
           </section>
         )}
-
-        <section className="flex flex-col gap-2 pt-6 border-t border-line">
-          <h2 className="m-0 text-[17px] font-extrabold">Run a restaurant or mess?</h2>
-          <p className="m-0 text-[14.5px] leading-relaxed text-ink2">
-            SS Partner, in Hindi and English: a loud ring for every order, menu, tiffin and sales. Sign in
-            with the mobile number and PIN we give you.{' '}
-            <Link to="/contact" className="text-ink underline underline-offset-2">
-              Ask us for one
-            </Link>
-            .
-          </p>
-          {!inApp && (
-            <a
-              href={APP_RELEASE.partner}
-              download
-              className="self-start text-[14.5px] font-bold text-teal-text no-underline"
-            >
-              Download SS Partner ({APP_RELEASE.size}) →
-            </a>
-          )}
-        </section>
       </div>
     </Page>
   );
