@@ -75,7 +75,16 @@ const STATUS: Record<ImportRow['status'], { text: string; cls: string }> = {
  * it meets, ready to bring in. Picked courses become subjects that count their own classes from
  * the semester start and holidays; a second visit shows only what changed in the timetable.
  */
-export function TimetableImport({ state, update }: { state: PlannerState; update: Update }) {
+export function TimetableImport({
+  state,
+  update,
+  onImported,
+}: {
+  state: PlannerState;
+  update: Update;
+  /** After importing: show the plan (the exam planner tab). */
+  onImported?: () => void;
+}) {
   const courses = useTimetableCourses();
   const today = campusToday();
   const { rows, gone } = useMemo(() => importPreview(state.subjects, courses), [state.subjects, courses]);
@@ -114,9 +123,11 @@ export function TimetableImport({ state, update }: { state: PlannerState; update
     ].filter(Boolean);
     setDone(parts.length ? `Done: ${parts.join(', ')}.` : 'Nothing to change.');
     setOpen(false);
-    requestAnimationFrame(() =>
-      document.getElementById('subjects')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
-    );
+    if (onImported && (res.added || res.updated)) onImported();
+    else
+      requestAnimationFrame(() =>
+        document.getElementById('subjects')?.scrollIntoView({ behavior: 'smooth', block: 'start' }),
+      );
   };
 
   const head = (
@@ -212,7 +223,7 @@ export function TimetableImport({ state, update }: { state: PlannerState; update
         <Ready
           ok={hasStart}
           text={
-            hasStart ? `Semester started ${shortDay(state.semesterStart)}` : 'Add your semester start above'
+            hasStart ? `Semester started ${shortDay(state.semesterStart)}` : 'Add your semester start below'
           }
         />
         <Ready

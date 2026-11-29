@@ -4,6 +4,11 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Attendance: timetable import is its own optional tab (29 Nov)
+- **Three tabs**: Exam planner (CAT 1, CAT 2, Term End), From timetable, Quick check. The exam planner works on its own with numbers typed from VTOP: subjects added by hand now start in that mode, so nobody has to make a timetable.
+- **From timetable** holds only the import and the semester start date (classes are counted from it); CAT and Term End dates stay in the exam planner. Importing takes you to the exam planner with the subjects counting themselves.
+- The exam planner shows one small "Optional: bring in your subjects from the Timetable maker" line until something is imported; the Timetable maker's "Count my attendance from this" opens the From timetable tab directly.
+
 ### WhatsApp check: the typed number must send it, and a log to see what Meta sends (29 Nov)
 - **Number first**: the student types their WhatsApp number, then taps Verify with WhatsApp. Only a "VERIFY <code>" message from that same number counts; a message from another number is refused and the screen says so ("That message came from a different number"). Change number gives a new code. Too many messages from wrong numbers end the code.
 - **Admin check** `GET /api/admin/whatsapp`: whether WhatsApp checks are on, whether the app secret and verify token are set, when Meta last reached the site, and the outcome of the last 30 calls (handshake_ok, bad_signature, verified, wrong_number, unknown_code, expired, no_text_message). Outcome words only: no message text, no numbers. Table `whatsapp_webhook_log` (migration `20261129000300`).

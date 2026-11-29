@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '../../../../shared/ui/button';
-import { Plus } from '../../../../shared/ui/icons';
+import { Calendar, Plus } from '../../../../shared/ui/icons';
 import { newId } from '../../core/storage';
 import { ToolCard } from '../../core/ui';
 import {
@@ -25,11 +25,20 @@ import {
 } from '../planner';
 import { PlanSubjectRow, verdict } from './plan-subject-row';
 import { SemesterSetup } from './semester-setup';
-import { TimetableImport, useTimetableCourses } from './timetable-import';
+import { useTimetableCourses } from './timetable-import';
 
 type Update = (fn: (s: PlannerState) => PlannerState) => void;
 
-export function ExamPlanner({ state, update }: { state: PlannerState; update: Update }) {
+export function ExamPlanner({
+  state,
+  update,
+  onOpenTimetable,
+}: {
+  state: PlannerState;
+  update: Update;
+  /** Opens the separate "From my timetable" tab (optional; the planner works without it). */
+  onOpenTimetable?: () => void;
+}) {
   const today = campusToday();
   const courses = useTimetableCourses();
   const [picked, setPicked] = useState<string | null>(null);
@@ -56,7 +65,8 @@ export function ExamPlanner({ state, update }: { state: PlannerState; update: Up
           kind: 'theory',
           labWeight: 1,
           weekly: [0, 0, 0, 0, 0, 0],
-          counting: 'auto',
+          // Typed from VTOP by default: nobody has to make a timetable to use the planner.
+          counting: 'vtop',
         },
       ],
     }));
@@ -77,8 +87,6 @@ export function ExamPlanner({ state, update }: { state: PlannerState; update: Up
   return (
     <div className="flex flex-col gap-6">
       <SemesterSetup state={state} update={update} />
-
-      <TimetableImport state={state} update={update} />
 
       {state.exams.length > 1 && (
         <div
@@ -153,11 +161,26 @@ export function ExamPlanner({ state, update }: { state: PlannerState; update: Up
             </Button>
           </div>
         </div>
+        {onOpenTimetable && !state.subjects.some((s) => s.courseId) && (
+          <button
+            type="button"
+            onClick={onOpenTimetable}
+            className="flex items-center gap-3 rounded-2xl bg-sunk px-4 py-3 text-left border-0 cursor-pointer hover:bg-line transition-colors"
+          >
+            <Calendar size={18} className="flex-none text-brand dark:text-mist" />
+            <span className="min-w-0 flex-1 text-[13.5px] leading-snug text-ink2">
+              <strong className="text-ink">Optional:</strong>{' '}
+              {courses.length
+                ? `bring in your ${courses.length} subject${courses.length === 1 ? '' : 's'} from the Timetable maker, and classes count themselves.`
+                : 'made your timetable in the Timetable maker? Import it and classes count themselves.'}
+            </span>
+            <span className="flex-none text-[13px] font-semibold text-teal-text">Open</span>
+          </button>
+        )}
         {state.subjects.length === 0 ? (
           <p className="m-0 text-ink2 leading-relaxed">
-            {courses.length
-              ? 'Import your courses from the timetable section above, or add a subject yourself (labs, or numbers typed from VTOP).'
-              : 'Make your timetable and import it above, so every subject counts its own classes. Or add subjects yourself, or type your numbers from VTOP.'}
+            Add each subject and type its classes held and attended from VTOP. You'll see how many classes you
+            can skip or must attend before the exam, and your attendance marks.
           </p>
         ) : (
           exam && (

@@ -4,6 +4,7 @@ Status as of 23 Oct 2026 (v0.7.0). **Me** = built here. **You** = an account ste
 Everything marked done is covered by an automated test (see QA_REPORT.md).
 
 ## Done
+- [x] 0.59.0 · Attendance: From timetable is its own optional tab; exam planner needs no timetable (VTOP numbers by default)
 - [x] 0.58.0 · WhatsApp check tied to the typed number; admin webhook log (`/api/admin/whatsapp`); live tracking server side
 - [ ] 0.58.0 · **Me:** live tracking screens (Partner share button, student map with OpenStreetMap), Partner APK 1.0.7 with location permission
 - [x] 0.57.0 · WhatsApp number check in Me tab and Account; cart says "Verify your number to order" until verified

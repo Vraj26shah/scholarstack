@@ -337,7 +337,7 @@ export default function TimetableTool({
 
       {courses.some((c) => !c.tentative) && (
         <Link
-          to="/tools/attendance"
+          to="/tools/attendance?from=timetable"
           className="print:hidden flex items-center gap-3 rounded-[20px] bg-brand px-4 py-4 text-white no-underline press"
         >
           <span className="grid place-items-center size-10 flex-none rounded-xl bg-white/15">

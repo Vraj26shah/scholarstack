@@ -1,19 +1,32 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { newId, useToolState } from '../core/storage';
-import { Tabs, ToolHeader } from '../core/ui';
+import { Tabs, ToolHeader, field } from '../core/ui';
 import { AttendanceResultPanel } from './components/attendance-result';
 import { ExamPlanner } from './components/exam-planner';
 import { RulesCard } from './components/rules-card';
 import { SubjectForm } from './components/subject-form';
+import { TimetableImport } from './components/timetable-import';
 import { type PlannerState, readState } from './planner';
 import { useSubjectDraft } from './use-subject-draft';
 
-type Mode = 'plan' | 'quick';
+type Mode = 'plan' | 'timetable' | 'quick';
 
-/** Two ways in: the exam planner (CAT 1, CAT 2, Term End) and a one-subject quick check. */
+/**
+ * Three separate ways in: the exam planner (CAT 1, CAT 2, Term End; works with numbers typed from
+ * VTOP, no timetable needed), an optional import from the Timetable maker (classes then count
+ * themselves from the days each course meets), and a one-subject quick check.
+ */
 export default function AttendanceTool() {
   const [modeRaw, setMode] = useToolState<unknown>('attendance_mode', 'plan');
-  const mode: Mode = modeRaw === 'quick' ? 'quick' : 'plan';
+  const mode: Mode = modeRaw === 'quick' || modeRaw === 'timetable' ? modeRaw : 'plan';
+  // The Timetable maker's "Count my attendance from this" opens the import tab.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('from') === 'timetable') setMode('timetable');
+  }, [setMode]);
+  const go = (m: Mode) => {
+    setMode(m);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   const [raw, setRaw] = useToolState<unknown>('attendance_planner', null);
   // The old saved list ("Your subjects") moves into the planner the first time it opens.
   const [legacy] = useToolState<unknown>('attendance_subjects', null);
@@ -54,11 +67,39 @@ export default function AttendanceTool() {
         onChange={setMode}
         items={[
           ['plan', 'Exam planner'],
+          ['timetable', 'From timetable'],
           ['quick', 'Quick check'],
         ]}
       />
       {mode === 'plan' ? (
-        <ExamPlanner state={state} update={update} />
+        <ExamPlanner state={state} update={update} onOpenTimetable={() => go('timetable')} />
+      ) : mode === 'timetable' ? (
+        <div className="flex flex-col gap-5">
+          <p className="m-0 max-w-[620px] text-[14.5px] leading-relaxed text-ink2">
+            <strong className="text-ink">Optional.</strong> Made your timetable in the Timetable maker? Bring
+            your subjects in with the days they meet, and classes count themselves: you only mark the ones you
+            miss. CAT and Term End stay in the Exam planner.
+          </p>
+          <TimetableImport state={state} update={update} onImported={() => go('plan')} />
+          <label className="flex flex-col gap-1.5 max-w-[360px] text-[13px] font-semibold text-ink2">
+            Semester started (classes are counted from this day)
+            <input
+              type="date"
+              className={field}
+              value={state.semesterStart}
+              onChange={(e) => update((st) => ({ ...st, semesterStart: e.target.value }))}
+            />
+          </label>
+          {state.subjects.some((x) => x.courseId) && (
+            <button
+              type="button"
+              onClick={() => go('plan')}
+              className="self-start inline-flex items-center gap-2 h-11 px-5 rounded-full bg-brand text-white text-[15px] font-semibold border-0 cursor-pointer press"
+            >
+              See my CAT and Term End plan
+            </button>
+          )}
+        </div>
       ) : (
         <div className="grid gap-5 lg:grid-cols-[1fr_380px] items-start">
           <div className="min-w-0 flex flex-col gap-5">

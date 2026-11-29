@@ -143,12 +143,14 @@ test('attendance: subjects from the timetable, a plan for the next exam', async 
     );
   });
   await page.goto('/tools/attendance');
-  // Its own section: the course with its days, ticked, then one tap to bring it in.
-  const importer = page.getByRole('heading', { name: 'Import from your timetable' });
-  await expect(importer).toBeVisible();
+  // The exam planner works without a timetable; importing is its own, optional tab.
+  await expect(page.getByRole('heading', { name: 'Import from your timetable' })).toHaveCount(0);
+  await page.getByRole('button', { name: /bring in your 1 subject from the Timetable maker/ }).click();
+  await expect(page.getByRole('heading', { name: 'Import from your timetable' })).toBeVisible();
   await expect(page.getByRole('checkbox', { name: /Data Structures/ })).toBeChecked();
   await page.getByRole('button', { name: 'Import 1 subject' }).click();
-  await expect(page.getByText('In step with your timetable')).toBeVisible();
+  // Back in the exam planner with the subject counting itself.
+  await expect(page.getByRole('tab', { name: 'Exam planner', selected: true })).toBeVisible();
   // It counts itself from the timetable: held so far, nothing missed yet, then a missed day.
   const auto = page.locator('main li[data-subject]').first();
   await expect(auto.getByText('Held', { exact: true })).toBeVisible();
