@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import type { CustomerRatingDto, OrderReviewDto } from './reviews';
 
 // ════════════════════════════════════════════════════════════════════════════
 // Campus: mess menus and reminders (meals, tomorrow's classes, a class about to start)
@@ -41,9 +42,82 @@ const slug = z
 
 // ── Menus ────────────────────────────────────────────────────────────────────
 
-/** A hostel mess serves four meals; a restaurant for day scholars serves lunch and dinner. */
-export const MessKind = z.enum(['hostel', 'restaurant']);
+/**
+ * A hostel mess serves four meals; a restaurant for day scholars serves lunch and dinner; a shop
+ * (printing, snacks, stationery…) sells things all day and has no weekly menu. Restaurants and
+ * shops both take orders on the site and use the same orders, sales, fees and Partner app.
+ */
+export const MessKind = z.enum(['hostel', 'restaurant', 'shop']);
 export type MessKind = z.infer<typeof MessKind>;
+/** Restaurants and shops take orders; hostel messes only show a menu. */
+export const takesOrders = (kind: MessKind) => kind !== 'hostel';
+export const isShop = (kind: MessKind) => kind === 'shop';
+
+/** What a shop sells. Printing shops get a print-order form (file, copies, colour). */
+export const SHOP_TYPES = ['printing', 'snacks', 'stationery', 'general'] as const;
+export type ShopType = (typeof SHOP_TYPES)[number];
+export const ShopTypeField = z.enum(['', ...SHOP_TYPES]);
+export const SHOP_TYPE_TEXT: Record<ShopType, { name: string; blurb: string; emoji: string }> = {
+  printing: { name: 'Printing & xerox', blurb: 'Send your file, collect the prints', emoji: '🖨️' },
+  snacks: { name: 'Snacks & drinks', blurb: 'Chips, cold drinks, chocolates', emoji: '🍿' },
+  stationery: { name: 'Stationery', blurb: 'Pens, notebooks, lab files', emoji: '✏️' },
+  general: { name: 'General store', blurb: 'Daily needs near campus', emoji: '🛍️' },
+};
+/** The plain word for a place, for headings and messages ("restaurant", "shop", "mess"). */
+export const placeWord = (kind: MessKind) =>
+  kind === 'shop' ? 'shop' : kind === 'hostel' ? 'mess' : 'restaurant';
+
+/** A printing shop's prices, in whole rupees (0 = not offered). */
+export const PrintRates = z.object({
+  /** One black & white side. */
+  bw: z.number().int().min(0).max(1000).default(2),
+  /** One colour side. */
+  colour: z.number().int().min(0).max(1000).default(10),
+  /** Black & white, both sides of the sheet, per side (0 = same as one side). */
+  bwDouble: z.number().int().min(0).max(1000).default(0),
+  /** Spiral binding, per copy (0 = not offered). */
+  binding: z.number().int().min(0).max(1000).default(0),
+});
+export type PrintRates = z.infer<typeof PrintRates>;
+export const DEFAULT_PRINT_RATES: PrintRates = { bw: 2, colour: 10, bwDouble: 0, binding: 0 };
+
+/** Files a student may send to a printing shop. */
+export const PRINT_FILE = {
+  maxBytes: 15_000_000,
+  maxPages: 500,
+  maxCopies: 20,
+  /** Files are deleted this long after the order (they are the student's private papers). */
+  keepDays: 7,
+} as const;
+export const PrintJob = z.object({
+  /** The upload's stored name (from POST /messes/:slug/print-file). */
+  file: z.string().regex(/^[a-f0-9]{24}\.(pdf|jpg|png)$/),
+  fileName: z.string().trim().min(1).max(120),
+  pages: z.number().int().min(1).max(PRINT_FILE.maxPages),
+  copies: z.number().int().min(1).max(PRINT_FILE.maxCopies),
+  colour: z.boolean().default(false),
+  doubleSided: z.boolean().default(false),
+  binding: z.boolean().default(false),
+});
+export type PrintJob = z.infer<typeof PrintJob>;
+/** The price of one copy of a print job at a shop's rates (whole rupees). */
+export const printCopyPrice = (
+  r: PrintRates,
+  j: Pick<PrintJob, 'pages' | 'colour' | 'doubleSided' | 'binding'>,
+) => {
+  const side = j.colour ? r.colour : j.doubleSided && r.bwDouble > 0 ? r.bwDouble : r.bw;
+  return j.pages * side + (j.binding ? r.binding : 0);
+};
+/** "12 pages · B&W · both sides · spiral", for slips and order cards. */
+export const printJobText = (j: Pick<PrintJob, 'pages' | 'colour' | 'doubleSided' | 'binding'>) =>
+  [
+    `${j.pages} page${j.pages === 1 ? '' : 's'}`,
+    j.colour ? 'Colour' : 'B&W',
+    j.doubleSided ? 'both sides' : 'one side',
+    j.binding ? 'spiral' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
 /** Where the menu came from: typed from the notice board, or as the owner gave it. */
 export const MessSource = z.enum(['notice', 'owner']);
 export type MessSource = z.infer<typeof MessSource>;
@@ -227,6 +301,23 @@ export function bestDiscount(
   return { offer: best, saving, codeProblem };
 }
 
+/**
+ * A shop has no meals or weekly menu, but every place keeps the same shape: one "meal" that spans
+ * its opening hours and an empty week. Admin and owner saves fill these in for shops.
+ */
+export const shopSchedule = (opens: string, closes: string) => ({
+  meals: [{ key: 'lunch' as const, start: opens || '09:00', end: closes || '21:00', extras: '' }],
+  weeks: [{ label: '', days: { mon: {}, tue: {}, wed: {}, thu: {}, fri: {}, sat: {}, sun: {} } }],
+});
+/** Is a shop open at this minute of the campus day (no hours given = always)? */
+export const shopOpenAt = (opens: string, closes: string, minutes: number) => {
+  if (!opens || !closes) return true;
+  const toMin = (t: string) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3));
+  const a = toMin(opens);
+  const b = toMin(closes);
+  return a <= b ? minutes >= a && minutes < b : minutes >= a || minutes < b;
+};
+
 /** Most people who can open one restaurant's orders (owner, manager, cooks, a counter phone…). */
 export const MAX_OWNERS = 10;
 
@@ -234,6 +325,13 @@ const MessFields = z.object({
   slug,
   name: z.string().trim().min(2, 'Give it a name').max(80),
   kind: MessKind,
+  /** Shops only: what it sells ('' for messes and restaurants). */
+  shopType: ShopTypeField.default(''),
+  /** Shops only: open from / until, campus time ('' = not said). */
+  opens: z.union([hhmm, z.literal('')]).default(''),
+  closes: z.union([hhmm, z.literal('')]).default(''),
+  /** Printing shops only. */
+  printRates: PrintRates.default(DEFAULT_PRINT_RATES),
   place: z.string().trim().max(120).default(''),
   source: MessSource,
   /** One line shown above the menu (where it came from, what to check). */
@@ -302,6 +400,9 @@ export const OwnerMessBody = MessFields.pick({
   offers: true,
   upiId: true,
   prepayAbove: true,
+  opens: true,
+  closes: true,
+  printRates: true,
 })
   .refine(uniqueMeals, UNIQUE)
   .refine(mealsInOrder, IN_ORDER);
@@ -313,14 +414,21 @@ export const MESS_PHOTO_MAX_BYTES = 1_500_000;
 export interface MessDto extends MessInput {
   sort: number;
   updatedAt: string;
+  /** Average stars from students' reviews (null: none yet; hostel messes never have one). */
+  rating?: { average: number; count: number } | null;
 }
 
 export interface MessSummaryDto {
   slug: string;
   name: string;
   kind: MessKind;
+  shopType: ShopType | '';
   place: string;
   published: boolean;
+  /** Taking orders on the site right now (restaurants and shops). */
+  ordersOpen: boolean;
+  /** Average stars from students' reviews (null: none yet). */
+  rating: { average: number; count: number } | null;
 }
 
 // ── Orders (restaurants for day scholars) ───────────────────────────────────
@@ -450,34 +558,40 @@ export type OrderPayment = (typeof ORDER_PAYMENTS)[number];
 export const upiPayLink = (upiId: string, name: string, rupees: number, note: string) =>
   `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent(name.slice(0, 40))}&am=${rupees.toFixed(2)}&cu=INR&tn=${encodeURIComponent(note.slice(0, 40))}`;
 
-export const PlaceMessOrderBody = z.object({
-  lines: z
-    .array(
-      z.object({
-        /** The item's name exactly as on the restaurant's list (prices are looked up on the server). */
-        name: z.string().trim().min(1).max(80),
-        qty: z.number().int().min(1).max(20),
-        /** e.g. which day's thali and what's in it. */
-        detail: z.string().trim().max(200).default(''),
-      }),
-    )
-    .min(1, 'Add something to your order')
-    .max(25),
-  mode: z.enum(['delivery', 'pickup']),
-  address: z.string().trim().max(120).default(''),
-  name: z.string().trim().min(2, 'Add your name').max(60),
-  phone: z
-    .string()
-    .trim()
-    .refine((v) => normaliseMobile(v) !== null, 'Use a 10-digit Indian mobile number'),
-  note: z.string().trim().max(160).default(''),
-  /** The student ticked "this is my number, the restaurant may call it". */
-  phoneConfirmed: z.literal(true, { errorMap: () => ({ message: 'Confirm your phone number' }) }),
-  /** Only for a monthly tiffin plan: which meals, and from which day. */
-  tiffin: z.object({ plan: z.enum(['lunch', 'dinner', 'both']), startsOn: isoDate }).optional(),
-  /** A promo code the student typed (the server checks it again). */
-  promoCode: z.string().trim().max(20).default(''),
-});
+export const PlaceMessOrderBody = z
+  .object({
+    lines: z
+      .array(
+        z.object({
+          /** The item's name exactly as on the restaurant's list (prices are looked up on the server). */
+          name: z.string().trim().min(1).max(80),
+          qty: z.number().int().min(1).max(20),
+          /** e.g. which day's thali and what's in it. */
+          detail: z.string().trim().max(200).default(''),
+        }),
+      )
+      .max(25),
+    mode: z.enum(['delivery', 'pickup']),
+    address: z.string().trim().max(120).default(''),
+    name: z.string().trim().min(2, 'Add your name').max(60),
+    phone: z
+      .string()
+      .trim()
+      .refine((v) => normaliseMobile(v) !== null, 'Use a 10-digit Indian mobile number'),
+    note: z.string().trim().max(160).default(''),
+    /** The student ticked "this is my number, the restaurant may call it". */
+    phoneConfirmed: z.literal(true, { errorMap: () => ({ message: 'Confirm your phone number' }) }),
+    /** Only for a monthly tiffin plan: which meals, and from which day. */
+    tiffin: z.object({ plan: z.enum(['lunch', 'dinner', 'both']), startsOn: isoDate }).optional(),
+    /** A promo code the student typed (the server checks it again). */
+    promoCode: z.string().trim().max(20).default(''),
+    /** Printing shops: files to print (each becomes one line, priced on the server). */
+    print: z.array(PrintJob).max(5).default([]),
+  })
+  .refine((b) => b.lines.length + b.print.length > 0, {
+    message: 'Add something to your order',
+    path: ['lines'],
+  });
 export type PlaceMessOrderInput = z.infer<typeof PlaceMessOrderBody>;
 
 // ── Mobile number check (an SMS code) ───────────────────────────────────────
@@ -737,6 +851,9 @@ export interface MessOrderLineDto {
   qty: number;
   price: number;
   detail: string;
+  /** A print job's stored file ('' / missing = not a print line), and the student's file name. */
+  file?: string;
+  fileName?: string;
 }
 
 export interface MessOrderDto {
@@ -777,8 +894,9 @@ export interface MessOrderDto {
   upiId: string;
   /** The restaurant marked that the student never collected it. */
   noShow: boolean;
-  /** For the restaurant: this student's record across all restaurants (null for students). */
-  trust: { orders: number; noShows: number } | null;
+  /** For the restaurant: this student's record across all restaurants (null for students), and
+   *  the average stars restaurants gave them as a customer (null: none yet). */
+  trust: { orders: number; noShows: number; stars?: number | null } | null;
   /** For the student only, while the order is open: the code to give when the food is in hand. */
   handoverCode: string;
   /** For the restaurant only, while the order is open: its own code, which the student types into
@@ -792,11 +910,20 @@ export interface MessOrderDto {
   /** For the student: they can say "I got it" now, or contest ('' = nothing to contest). */
   canConfirm: boolean;
   canDispute: DisputeKind;
+  /** The student's rating of this order (null: not rated). */
+  review?: OrderReviewDto | null;
+  /** For the student: they bought it and may rate it (or change their rating) now. */
+  canReview?: boolean;
+  /** For the restaurant only: its own rating of this customer on this order. */
+  customerRating?: CustomerRatingDto | null;
 }
 
 export interface OwnedMessDto {
   slug: string;
   name: string;
+  /** Restaurant or shop (the dashboard and Partner app show only what fits). */
+  kind: MessKind;
+  shopType: ShopType | '';
   ordersOpen: boolean;
   /** Live updates channel for this restaurant's board ('' = none). */
   topic: string;

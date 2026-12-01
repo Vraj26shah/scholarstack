@@ -11,6 +11,7 @@ const TOOL_NAMES: Record<string, string> = {
   attendance: 'Attendance',
   timetable: 'Timetable maker',
   'mess-menu': 'Mess menu',
+  shops: 'Campus shops',
 };
 
 export const toolName = (key: string) =>

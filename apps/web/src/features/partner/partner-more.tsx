@@ -6,6 +6,7 @@ import { Bell, Calendar, ChatBubble, Cross, Lock, PhotoIcon, User } from '../../
 import { OrderChat } from '../chat/order-chat';
 import { OwnerFees } from '../fees/fee-statement';
 import { AlertsCard, BlockedList, type EditorTab, Editors, TiffinSheet } from '../orders/orders-page';
+import { OwnerReviews } from '../reviews/owner-reviews';
 import { Row, RowGroup } from '../student-app/app-ui';
 import { type TextKey, setLang, useT } from './i18n';
 import { bigButton } from './partner-app';
@@ -21,6 +22,7 @@ export type MorePage =
   | 'details'
   | 'blocked'
   | 'alerts'
+  | 'reviews'
   | 'fees';
 
 const ITEMS: { key: MorePage; label: TextKey; hint: TextKey; icon: ReactNode }[] = [
@@ -78,7 +80,23 @@ const ITEMS: { key: MorePage; label: TextKey; hint: TextKey; icon: ReactNode }[]
     hint: 'hintBlocked',
     icon: <Lock size={22} />,
   },
+  {
+    key: 'reviews',
+    label: 'moreReviews',
+    hint: 'hintReviews',
+    icon: <span className="text-[20px] leading-none text-marigold">★</span>,
+  },
 ];
+
+/** A shop's words for the same pages ("items" instead of the menu, hours instead of meals). */
+const SHOP_WORDS: Partial<Record<MorePage, { label: TextKey; hint: TextKey }>> = {
+  photos: { label: 'moreItems', hint: 'hintItems' },
+  details: { label: 'moreShopDetails', hint: 'hintShopDetails' },
+};
+const itemFor = (key: MorePage, shop: boolean) => {
+  const base = ITEMS.find((i) => i.key === key)!;
+  return shop && SHOP_WORDS[key] ? { ...base, ...SHOP_WORDS[key] } : base;
+};
 
 /** A More page's name (for the header), or null when the address isn't one. */
 export const morePageLabel = (key: string | null): TextKey | null =>
@@ -99,8 +117,9 @@ export function PartnerMore({ mess }: { mess: OwnedMessDto }) {
   const open = (p: MorePage | null) => setParams(p ? { tab: 'more', page: p } : { tab: 'more' });
   const [chat, setChat] = useState<string | null>(null);
 
+  const shop = mess.kind === 'shop';
   if (page) {
-    const item = ITEMS.find((i) => i.key === page)!;
+    const item = itemFor(page, shop);
     const editor = EDITOR[page];
     return (
       <div className="flex flex-col gap-5">
@@ -118,6 +137,7 @@ export function PartnerMore({ mess }: { mess: OwnedMessDto }) {
           {page === 'customers' && <PartnerCustomers mess={mess} />}
           {page === 'blocked' && <BlockedList mess={mess} />}
           {page === 'fees' && <OwnerFees mess={mess} />}
+          {page === 'reviews' && <OwnerReviews slug={mess.slug} name={mess.name} />}
           {editor && <Editors key={`${mess.slug}-${editor}`} tab={editor} mess={mess} />}
         </div>
         {chat && <OrderChat orderId={chat} asOwner onClose={() => setChat(null)} />}
@@ -125,17 +145,24 @@ export function PartnerMore({ mess }: { mess: OwnedMessDto }) {
     );
   }
 
-  const groups: { title: TextKey; keys: MorePage[] }[] = [
-    { title: 'groupToday', keys: ['alerts', 'tiffin', 'customers'] },
-    { title: 'groupMenu', keys: ['photos', 'week', 'offers'] },
-    { title: 'groupShop', keys: ['details', 'fees', 'blocked'] },
-  ];
+  // A shop has no tiffin plans or weekly menu.
+  const groups: { title: TextKey; keys: MorePage[] }[] = shop
+    ? [
+        { title: 'groupToday', keys: ['alerts', 'customers', 'reviews'] },
+        { title: 'groupItems', keys: ['photos', 'offers'] },
+        { title: 'groupShop', keys: ['details', 'fees', 'blocked'] },
+      ]
+    : [
+        { title: 'groupToday', keys: ['alerts', 'tiffin', 'customers', 'reviews'] },
+        { title: 'groupMenu', keys: ['photos', 'week', 'offers'] },
+        { title: 'groupShop', keys: ['details', 'fees', 'blocked'] },
+      ];
   return (
     <div className="flex flex-col gap-7 pt-1">
       {groups.map((g) => (
         <RowGroup key={g.title} title={t(g.title)}>
           {g.keys.map((k) => {
-            const x = ITEMS.find((i) => i.key === k)!;
+            const x = itemFor(k, shop);
             return <Row key={k} onClick={() => open(k)} icon={x.icon} title={t(x.label)} hint={t(x.hint)} />;
           })}
         </RowGroup>

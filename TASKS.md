@@ -4,6 +4,8 @@ Status as of 23 Oct 2026 (v0.7.0). **Me** = built here. **You** = an account ste
 Everything marked done is covered by an automated test (see QA_REPORT.md).
 
 ## Done
+- [x] 0.61.0 · Campus shops (printing, snacks, stationery, general) with their own launch switch; print orders with file upload, server page count and shop rates; ratings & reviews per order with owner replies, private customer ratings and admin hiding; mess page redesign (header + Order / Week / Reviews tabs); dashboard and Partner app adapt to shops
+- [ ] 0.61.0 · **You:** deploy for migrations `20261201000100_campus_shops` and `20261201000200_order_reviews`; add real shops in Admin › Campus (kind "Shop") with owner emails and Partner logins; press Launch on "Campus shops" when ready
 - [x] 0.60.0 · Theme follows the device by default; Me → Appearance: System / Light / Dark
 - [x] 0.59.0 · Attendance: From timetable is its own optional tab; exam planner needs no timetable (VTOP numbers by default)
 - [x] 0.58.0 · WhatsApp check tied to the typed number; admin webhook log (`/api/admin/whatsapp`); live tracking server side

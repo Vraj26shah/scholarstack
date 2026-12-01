@@ -1,5 +1,5 @@
 import type { ConversionProgressReport } from '@ss/contracts';
-import { DEMO_DHABA_EXTRAS, DEMO_DHABA_OFFERS, SEED_MESSES } from '../application/campus-seed';
+import { DEMO_DHABA_EXTRAS, DEMO_DHABA_OFFERS, DEMO_SHOPS, SEED_MESSES } from '../application/campus-seed';
 import type { AppConfig } from '../application/config';
 import type { SmsVerifier } from '../domain/campus-ports';
 import type { Clock, ConversionJob, IdGenerator } from '../domain/ports';
@@ -68,6 +68,7 @@ import {
   MemorySupport,
 } from '../infrastructure/memory-ledgers';
 import { DemoGateway } from '../infrastructure/payments';
+import { MemoryOrderReviews } from '../infrastructure/reviews-memory';
 import { DemoSessionMinter } from '../infrastructure/session-minter';
 import { NoSms } from '../infrastructure/sms-verifier';
 import { MemoryPushSender } from '../infrastructure/web-push';
@@ -153,6 +154,7 @@ export function memoryContainer(options: MemoryContainerOptions = {}) {
     riderLocations: new MemoryRiderLocations(),
     whatsappLog: new MemoryWhatsAppLog(() => clock.now()),
     fees: new MemoryFees(() => clock.now()),
+    orderReviews: new MemoryOrderReviews(() => clock.now()),
     sms: options.sms ?? new NoSms(),
   };
   if (options.seed !== false)
@@ -170,6 +172,50 @@ export function memoryContainer(options: MemoryContainerOptions = {}) {
       if (options.demoHistory && m.kind === 'restaurant')
         seedDemoHistory(row, campus.messOrders, campus.messViews, clock.now());
     });
+  // Demo reviews on some of the dhaba's delivered orders, so ratings show from the start.
+  if (options.seed !== false && options.demoHistory) {
+    const said: [number, string, string][] = [
+      [5, 'Paneer was soft and the roti came hot. Delivered in 25 min.', 'Thank you! Come again 🙏'],
+      [4, 'Good thali for the price. Dal could be a bit thicker.', ''],
+      [5, '', ''],
+      [
+        3,
+        'Tasty but it came late on a Sunday night.',
+        'Sorry, Sunday was very busy. We have added one more delivery boy.',
+      ],
+      [5, 'Best dal makhani near campus.', ''],
+      [4, 'Packing was neat, nothing spilled.', ''],
+    ];
+    const done = campus.messOrders.rows.filter((o) => o.status === 'done' && !o.tiffin).slice(0, said.length);
+    done.forEach((o, i) => {
+      const [stars, comment, reply] = said[i]!;
+      campus.orderReviews.rows.set(o.id, {
+        orderId: o.id,
+        messSlug: o.messSlug,
+        userId: o.userId,
+        stars,
+        comment,
+        name: o.name.split(' ')[0] ?? 'Student',
+        items: o.lines.map((l) => `${l.qty} × ${l.name}`).join(', '),
+        reviewedAt: o.updatedAt,
+        reply,
+        replyAt: reply ? o.updatedAt : null,
+        hidden: false,
+        customerStars: i % 2 ? 5 : 0,
+        customerNote: '',
+        updatedAt: o.updatedAt,
+      });
+    });
+  }
+  // Demo shops only on the demo server (they would change counts the tests rely on).
+  if (options.seed !== false && options.demoHistory)
+    DEMO_SHOPS.forEach((m, i) =>
+      campus.messes.rows.set(m.slug, {
+        ...structuredClone(m),
+        sort: SEED_MESSES.length + i,
+        updatedAt: clock.now(),
+      }),
+    );
 
   const catalogue = new MemoryCatalogue(db);
   const orders = new MemoryOrders(db);

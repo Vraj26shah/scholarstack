@@ -1,4 +1,10 @@
-import { formatMobile } from '@ss/contracts';
+import { type MessKind, formatMobile } from '@ss/contracts';
+
+/** Where students see a place: shops live under Campus shops, messes and restaurants under Mess menu. */
+export const placeLink = (m: { slug: string; kind: MessKind }) =>
+  m.kind === 'shop'
+    ? `/tools/shops?shop=${encodeURIComponent(m.slug)}`
+    : `/tools/mess-menu?mess=${encodeURIComponent(m.slug)}`;
 
 export const rupees = (n: number) => `₹${n.toLocaleString('en-IN')}`;
 

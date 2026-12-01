@@ -4,6 +4,7 @@ import {
   ChatMessageBody,
   ChatReportBody,
   ChatReportStatusBody,
+  CustomerRatingBody,
   HandoverBody,
   INSIGHT_PERIODS,
   type InsightPeriod,
@@ -14,6 +15,7 @@ import {
   MessReportStatusBody,
   OrderDisputeBody,
   OwnerMessBody,
+  PRINT_FILE,
   PhoneCheckBody,
   PhoneStartBody,
   PlaceMessOrderBody,
@@ -25,6 +27,9 @@ import {
   PushRenewBody,
   PushSubscribeBody,
   PushTestBody,
+  ReviewBody,
+  ReviewHiddenBody,
+  ReviewReplyBody,
   SaveMessBody,
   TiffinConfirmBody,
   TiffinMarkBody,
@@ -93,11 +98,58 @@ async function requireAdmin(c: Ctx) {
 // ── Mess menus ──
 
 campusRoutes.get('/mess', async (c) => {
-  return c.json(await c.get('container').mess.list(await callerIsAdmin(c)));
+  const k = c.get('container');
+  return c.json(await k.reviews.withRatings(await k.mess.list(await callerIsAdmin(c))));
 });
 
 campusRoutes.get('/mess/:slug', async (c) => {
-  return c.json(await c.get('container').mess.get(c.req.param('slug'), await callerIsAdmin(c)));
+  const k = c.get('container');
+  return c.json(await k.reviews.withRating(await k.mess.get(c.req.param('slug'), await callerIsAdmin(c))));
+});
+
+/** A restaurant's or shop's reviews: the average, the star counts and the latest reviews. */
+campusRoutes.get('/mess/:slug/reviews', async (c) => {
+  const k = c.get('container');
+  const admin = await callerIsAdmin(c);
+  await k.mess.get(c.req.param('slug'), admin);
+  return c.json(await k.reviews.forPlace(c.req.param('slug'), admin));
+});
+
+/** The student rates an order they received (1–5 stars, optional comment); again to change it. */
+campusRoutes.put('/me/mess-orders/:id/review', async (c) => {
+  const { principal } = await requireLive(c);
+  await throttle(c, 'review', principal.userId);
+  const body = ReviewBody.parse(await c.req.json());
+  return c.json(await c.get('container').reviews.review(principal, c.req.param('id'), body));
+});
+
+/** The owner answers a review (an empty reply removes it). */
+campusRoutes.put('/owner/orders/:id/reply', async (c) => {
+  const { principal } = await requireLive(c);
+  const { reply } = ReviewReplyBody.parse(await c.req.json());
+  const k = c.get('container');
+  return c.json(
+    await k.reviews.reply(principal, await k.account.isAdmin(principal), c.req.param('id'), reply),
+  );
+});
+
+/** The owner rates the customer on an order (private to owners). */
+campusRoutes.put('/owner/orders/:id/customer-rating', async (c) => {
+  const { principal } = await requireLive(c);
+  const body = CustomerRatingBody.parse(await c.req.json());
+  const k = c.get('container');
+  return c.json(
+    await k.reviews.rateCustomer(principal, await k.account.isAdmin(principal), c.req.param('id'), body),
+  );
+});
+
+/** Every review of the owner's place, with replies. */
+campusRoutes.get('/owner/messes/:slug/reviews', async (c) => {
+  const { principal } = await requireLive(c);
+  const k = c.get('container');
+  return c.json(
+    await k.reviews.ownerReviews(principal, await k.account.isAdmin(principal), c.req.param('slug')),
+  );
 });
 
 /** A restaurant page was opened (once per visitor per day, from the page): its owner's view count. */
@@ -179,7 +231,8 @@ campusRoutes.get('/me/mess-orders', async (c) => {
   // and the app's Today card ask too, but they don't show status changes, so they must not
   // silence the "accepted" / "ready" notifications.
   if (c.req.query('here') === '1') await seen(c, 'orders', principal.email);
-  return c.json(await c.get('container').orders.mine(principal));
+  const k = c.get('container');
+  return c.json(await k.reviews.decorateMine(await k.orders.mine(principal)));
 });
 
 /** The student got the food ("I got it"), or confirms a handover marked without their code. */
@@ -249,7 +302,8 @@ campusRoutes.get('/owner/messes/:slug/orders', async (c) => {
   const { principal } = await requireLive(c);
   const k = c.get('container');
   await seen(c, `board:${c.req.param('slug')}`, principal.email);
-  return c.json(await k.orders.board(principal, await k.account.isAdmin(principal), c.req.param('slug')));
+  const board = await k.orders.board(principal, await k.account.isAdmin(principal), c.req.param('slug'));
+  return c.json(await k.reviews.decorateForOwner(board, c.req.param('slug')));
 });
 
 /** The restaurant's own fee statement for a month (?period=YYYY-MM): read only. */
@@ -338,6 +392,40 @@ campusRoutes.post('/owner/messes/:slug/photos', async (c) => {
   return c.json(
     await k.orders.ownerPhoto(principal, await k.account.isAdmin(principal), c.req.param('slug'), bytes),
   );
+});
+
+/** A file for a printing shop (PDF, JPEG or PNG as the raw body), sent before the order is placed. */
+campusRoutes.post('/messes/:slug/print-file', async (c) => {
+  const { principal } = await requireLive(c);
+  await throttle(c, 'print-file', principal.userId);
+  const declared = Number(c.req.header('content-length') ?? 0);
+  if (declared > PRINT_FILE.maxBytes) throw fail.badRequest('That file is too big. Use one under 15 MB.');
+  const bytes = new Uint8Array(await c.req.arrayBuffer());
+  const k = c.get('container');
+  return c.json(
+    await k.orders.printUpload(principal, await k.account.isAdmin(principal), c.req.param('slug'), bytes),
+  );
+});
+
+/** A print file: the shop's owners, admins and the student who sent it. Never cached. */
+campusRoutes.get('/print-files/:slug/:file', async (c) => {
+  const { principal } = await requireLive(c);
+  const k = c.get('container');
+  const found = await k.orders.printFile(
+    principal,
+    await k.account.isAdmin(principal),
+    c.req.param('slug'),
+    c.req.param('file'),
+  );
+  if (!found) return c.body(null, 404);
+  return new Response(found.body as BodyInit, {
+    headers: {
+      'content-type': found.contentType,
+      'content-disposition': `inline; filename="print-${c.req.param('file')}"`,
+      'cache-control': 'private, no-store',
+      'x-content-type-options': 'nosniff',
+    },
+  });
 });
 
 /** Item photos on the public menu. Names are random and never reused, so they cache for good. */
@@ -591,6 +679,17 @@ campusRoutes.delete('/push/devices/:id', async (c) => {
 });
 
 // ── Admin ──
+
+campusRoutes.get('/admin/reviews', async (c) => {
+  await requireAdmin(c);
+  return c.json(await c.get('container').reviews.adminList());
+});
+
+campusRoutes.put('/admin/reviews/:id', async (c) => {
+  await requireAdmin(c);
+  const { hidden } = ReviewHiddenBody.parse(await c.req.json());
+  return c.json(await c.get('container').reviews.adminHide(c.req.param('id'), hidden));
+});
 
 campusRoutes.get('/admin/mess', async (c) => {
   await requireAdmin(c);

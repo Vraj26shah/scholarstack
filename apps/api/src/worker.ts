@@ -199,6 +199,12 @@ const handler = {
     job('signin-strikes', () => container.signInStrikes.prune());
     // Once a day (the 03:00 UTC run): trim history past its keep period so the database stays small.
     if (new Date(_event.scheduledTime).getUTCHours() === 3)
+      job('print-files', () =>
+        container.orders.prunePrintFiles().then((n) => {
+          if (n) console.log(JSON.stringify({ level: 'info', event: 'print_files.pruned', files: n }));
+        }),
+      );
+    if (new Date(_event.scheduledTime).getUTCHours() === 3)
       job('housekeeping', () =>
         container.housekeeping.pruneHistory().then((n) => {
           console.log(JSON.stringify({ level: 'info', event: 'housekeeping.cron', ...n }));

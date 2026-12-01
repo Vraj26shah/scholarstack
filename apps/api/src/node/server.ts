@@ -78,6 +78,19 @@ void (async () => {
     email: 'dhaba.demo@gmail.com',
   });
   await container.partnerLogin.setPin({ phone: '9876543210', code, pin: '1234' });
+  // The demo shops' owner: mobile 98765 00000, PIN 1234.
+  const shop = await container.orders.owned(
+    { userId: '', email: 'shop.demo@gmail.com', sessionId: '', accessToken: '' },
+    false,
+  );
+  if (!shop[0]) return;
+  const login = await container.partnerLogin.add({
+    phone: '9876500000',
+    name: 'Demo shop owner',
+    messSlug: shop[0].slug,
+    email: 'shop.demo@gmail.com',
+  });
+  await container.partnerLogin.setPin({ phone: '9876500000', code: login.code, pin: '1234' });
 })().catch((e) => console.warn('demo partner login not seeded:', e));
 
 // DEMO_DRIFT=1: make R2 differ from the database (one new, one edited, one deleted file in

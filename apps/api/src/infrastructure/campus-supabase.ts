@@ -10,7 +10,7 @@ import {
   ReminderPrefs,
   type TiffinPlan,
 } from '@ss/contracts';
-import type { HandoverHow } from '@ss/contracts';
+import { DEFAULT_PRINT_RATES, type HandoverHow, type PrintRates } from '@ss/contracts';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type {
   ChatMessageRecord,
@@ -56,6 +56,10 @@ const toMess = (r: Row): MessRecord => ({
   slug: r.slug as string,
   name: r.name as string,
   kind: r.kind as MessRecord['kind'],
+  shopType: ((r.shop_type as string) ?? '') as MessRecord['shopType'],
+  opens: (r.opens as string) ?? '',
+  closes: (r.closes as string) ?? '',
+  printRates: { ...DEFAULT_PRINT_RATES, ...((r.print_rates as Partial<PrintRates> | null) ?? {}) },
   place: (r.place as string) ?? '',
   source: r.source as MessRecord['source'],
   note: (r.note as string) ?? '',
@@ -96,6 +100,10 @@ export class SupabaseMesses implements MessRepository {
               slug: m.slug,
               name: m.name,
               kind: m.kind,
+              shop_type: m.kind === 'shop' ? (m.shopType ?? '') : '',
+              opens: m.opens ?? '',
+              closes: m.closes ?? '',
+              print_rates: m.printRates ?? DEFAULT_PRINT_RATES,
               place: m.place,
               source: m.source,
               note: m.note,

@@ -193,8 +193,9 @@ export function trustText(
 ) {
   if (!trust) return null;
   if (!trust.orders && !trust.noShows) return { text: words.fresh, bad: false };
+  const stars = trust.stars ? ` · ★ ${trust.stars.toFixed(1)}` : '';
   return {
-    text: `${trust.orders} ${words.orders}${trust.noShows ? ` · ${trust.noShows} ${words.missed}` : ''}`,
+    text: `${trust.orders} ${words.orders}${trust.noShows ? ` · ${trust.noShows} ${words.missed}` : ''}${stars}`,
     bad: trust.noShows > 0,
   };
 }

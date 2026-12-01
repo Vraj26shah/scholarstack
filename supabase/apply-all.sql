@@ -6420,3 +6420,109 @@ comment on table public.whatsapp_webhook_log is 'Outcome of each WhatsApp webhoo
 $m$;
   insert into supabase_migrations.schema_migrations (version, name) values ('20261129000300', 'live_delivery_tracking');
 end $migration$;
+
+
+-- ═══ 20261201000100_campus_shops ═══
+do $migration$ begin
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261201000100') then
+    raise notice 'skip 20261201000100';
+    return;
+  end if;
+  execute $m$-- ════════════════════════════════════════════════════════════════════════════
+-- Campus shops: printing & xerox, snacks, stationery, general stores
+--
+-- A third kind of place next to hostel messes and restaurants. Shops take orders through the same
+-- orders, chat, handover codes, fees and Partner app as restaurants, but have no weekly menu.
+--   messes.kind        'shop' is allowed
+--   messes.shop_type   what a shop sells: printing | snacks | stationery | general ('' = not a shop)
+--   messes.opens/closes  opening hours, campus time ('' = not said)
+--   messes.print_rates   a printing shop's prices per side, double-sided and binding (whole rupees)
+-- Print files students send live in R2 under print-files/<slug>/ (never public) and are deleted
+-- a week after the order. A new launch switch, 'shops', starts as coming soon.
+--
+-- Safe to run more than once. Rollback:
+--   delete from public.messes where kind = 'shop';
+--   alter table public.messes drop constraint if exists messes_kind;
+--   alter table public.messes add constraint messes_kind check (kind in ('hostel', 'restaurant'));
+--   alter table public.messes drop column if exists shop_type, drop column if exists opens,
+--     drop column if exists closes, drop column if exists print_rates;
+--   delete from public.features where key = 'shops';
+-- ════════════════════════════════════════════════════════════════════════════
+
+alter table public.messes drop constraint if exists messes_kind;
+alter table public.messes add constraint messes_kind check (kind in ('hostel', 'restaurant', 'shop'));
+
+alter table public.messes add column if not exists shop_type   text  not null default '';
+alter table public.messes add column if not exists opens       text  not null default '';
+alter table public.messes add column if not exists closes      text  not null default '';
+alter table public.messes add column if not exists print_rates jsonb not null default '{"bw":2,"colour":10,"bwDouble":0,"binding":0}'::jsonb;
+
+alter table public.messes drop constraint if exists messes_shop_type;
+alter table public.messes add constraint messes_shop_type
+  check (shop_type in ('', 'printing', 'snacks', 'stationery', 'general'));
+alter table public.messes drop constraint if exists messes_hours;
+alter table public.messes add constraint messes_hours
+  check ((opens = '' or opens ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$') and (closes = '' or closes ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'));
+alter table public.messes drop constraint if exists messes_print_rates;
+alter table public.messes add constraint messes_print_rates
+  check (jsonb_typeof(print_rates) = 'object' and pg_column_size(print_rates) < 2000);
+
+insert into public.features (key, title, blurb, status, sort)
+select 'shops',
+       'Campus shops',
+       'Printing, snacks and stationery near campus: send your print file or order, then collect it.',
+       'soon',
+       coalesce((select max(sort) from public.features), 0) + 1
+on conflict (key) do nothing;
+$m$;
+  insert into supabase_migrations.schema_migrations (version, name) values ('20261201000100', 'campus_shops');
+end $migration$;
+
+-- ═══ 20261201000200_order_reviews ═══
+do $migration$ begin
+  if exists (select 1 from supabase_migrations.schema_migrations where version = '20261201000200') then
+    raise notice 'skip 20261201000200';
+    return;
+  end if;
+  execute $m$-- ════════════════════════════════════════════════════════════════════════════
+-- Ratings and reviews, one per order (restaurants and shops)
+--
+-- order_reviews: one row per order. The student who bought rates a finished order (1–5 stars and
+-- an optional comment, for 30 days after it arrives); the owner can reply (shown on their page)
+-- and rate the customer privately (customer_stars, seen only by owners as a trust signal). Admins
+-- can hide a review that breaks the rules. Server only, like the orders themselves.
+--
+-- Safe to run more than once. Rollback:
+--   drop table if exists public.order_reviews;
+-- ════════════════════════════════════════════════════════════════════════════
+
+create table if not exists public.order_reviews (
+  order_id       uuid primary key references public.mess_orders(id) on delete cascade,
+  mess_slug      text not null references public.messes(slug) on delete cascade,
+  user_id        uuid not null,
+  stars          smallint not null default 0,
+  comment        text not null default '',
+  name           text not null default '',
+  items          text not null default '',
+  reviewed_at    timestamptz,
+  reply          text not null default '',
+  reply_at       timestamptz,
+  hidden         boolean not null default false,
+  customer_stars smallint not null default 0,
+  customer_note  text not null default '',
+  updated_at     timestamptz not null default now(),
+  constraint order_reviews_stars check (stars between 0 and 5),
+  constraint order_reviews_customer_stars check (customer_stars between 0 and 5),
+  constraint order_reviews_comment check (char_length(comment) <= 500),
+  constraint order_reviews_reply check (char_length(reply) <= 500),
+  constraint order_reviews_customer_note check (char_length(customer_note) <= 200),
+  constraint order_reviews_items check (char_length(items) <= 300 and char_length(name) <= 30)
+);
+create index if not exists order_reviews_place on public.order_reviews (mess_slug, reviewed_at desc) where stars > 0;
+create index if not exists order_reviews_user on public.order_reviews (user_id) where customer_stars > 0;
+alter table public.order_reviews enable row level security; -- server only
+revoke all on public.order_reviews from anon, authenticated;
+comment on table public.order_reviews is 'Students'' ratings of finished orders, owners'' replies, and owners'' private ratings of customers.';
+$m$;
+  insert into supabase_migrations.schema_migrations (version, name) values ('20261201000200', 'order_reviews');
+end $migration$;

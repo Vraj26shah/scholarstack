@@ -446,9 +446,9 @@ check(
   (await one(`select public.add_email_quota('2026-10-20', 2) as n`)).n === 42,
 );
 check(
-  'toolbox seeded with CGPA calculator, attendance, timetable maker and the mess menu (coming soon)',
+  'toolbox seeded with CGPA calculator, attendance, timetable maker and the mess menu and campus shops (coming soon)',
   (await all('select key from public.features order by sort')).map((r) => r.key).join() ===
-    'cgpa,attendance,timetable,mess-menu',
+    'cgpa,attendance,timetable,mess-menu,shops',
   (await all('select key from public.features order by sort')).map((r) => r.key).join(),
 );
 check(
@@ -686,7 +686,7 @@ check(
 );
 check(
   'RLS: anyone can read the toolbox',
-  (await asUser('someone@gmail.com', 'select key from public.features')).length === 4,
+  (await asUser('someone@gmail.com', 'select key from public.features')).length === 5,
 );
 check(
   'RLS: outsider sees no courses',

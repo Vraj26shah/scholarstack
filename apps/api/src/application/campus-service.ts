@@ -53,6 +53,10 @@ import { fail } from './errors';
  * with the Timetable maker.
  */
 export const MESS_FEATURE = 'mess-menu';
+/** Campus shops (printing, snacks, stationery…) have their own launch switch. */
+export const SHOPS_FEATURE = 'shops';
+/** The launch switch that covers a place of this kind. */
+export const featureFor = (kind: MessRecord['kind']) => (kind === 'shop' ? SHOPS_FEATURE : MESS_FEATURE);
 export const CLASS_REMINDERS_FEATURE = 'timetable';
 
 /** Counts per kind of notification, added up from one batch of results. */
@@ -106,8 +110,11 @@ const toSummary = (m: MessRecord): MessSummaryDto => ({
   slug: m.slug,
   name: m.name,
   kind: m.kind,
+  shopType: m.kind === 'shop' ? m.shopType || 'general' : '',
   place: m.place,
   published: m.published,
+  ordersOpen: m.kind !== 'hostel' && m.ordersOpen,
+  rating: null,
 });
 
 /**
@@ -123,18 +130,27 @@ export class MessService {
   ) {}
 
   /** Refuses students while the tool is still "coming soon". */
-  async assertOpen(admin: boolean) {
-    if (!admin && !(await isLive(this.features, MESS_FEATURE))) throw fail.notFound('The mess menu');
+  async assertOpen(admin: boolean, kind: MessRecord['kind'] = 'hostel') {
+    if (!admin && !(await isLive(this.features, featureFor(kind))))
+      throw fail.notFound(kind === 'shop' ? 'Campus shops' : 'The mess menu');
   }
 
+  /** Every place a student may see: messes and restaurants once Mess menu is live, shops once Campus shops is. */
   async list(admin: boolean): Promise<MessSummaryDto[]> {
-    await this.assertOpen(admin);
-    return (await this.messes.list()).filter((m) => admin || m.published).map(toSummary);
+    const [food, shops] = admin
+      ? [true, true]
+      : await Promise.all([isLive(this.features, MESS_FEATURE), isLive(this.features, SHOPS_FEATURE)]);
+    if (!food && !shops) throw fail.notFound('The mess menu');
+    return (await this.messes.list())
+      .filter((m) => admin || m.published)
+      .filter((m) => (m.kind === 'shop' ? shops : food))
+      .map(toSummary);
   }
 
   async get(slug: string, admin: boolean): Promise<MessDto> {
-    await this.assertOpen(admin);
     const mess = await this.messes.find(slug);
+    if (mess) await this.assertOpen(admin, mess.kind);
+    else await this.assertOpen(admin);
     if (!mess || (!mess.published && !admin)) throw fail.notFound('That mess');
     // Who runs it is private: only admins see the owners' addresses.
     return admin ? toDto(mess) : { ...toDto(mess), ownerEmails: [] };

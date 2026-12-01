@@ -33,6 +33,7 @@ import { PriceBook } from '../application/price-book';
 import { ProblemService } from '../application/problems';
 import { PromoCodeService } from '../application/promo-service';
 import { ReaderService } from '../application/reader-service';
+import { ReviewService } from '../application/review-service';
 import { ShelfService } from '../application/shelf-service';
 import { SignInGuard } from '../application/signin-guard';
 import { StorageIndex } from '../application/storage-index';
@@ -50,6 +51,7 @@ import type {
   MessRepository,
   MessViewRepository,
   OrderChatRepository,
+  OrderReviewRepository,
   OwnerLoginRepository,
   PhoneRepository,
   PresenceRepository,
@@ -166,6 +168,8 @@ export interface Ports {
   whatsappLog?: WhatsAppLogRepository;
   /** Restaurant fees: rules, the append-only ledger, closed months. */
   fees: FeeRepository;
+  /** Ratings and reviews, one per order. */
+  orderReviews: OrderReviewRepository;
   signInStrikes: SignInStrikes;
   admins: AdminDirectory;
   academic: AcademicRepository;
@@ -271,6 +275,7 @@ export function buildServices(p: Ports, config: AppConfig) {
     blocks: p.messBlocks,
     chat: p.orderChat,
     riders: p.riderLocations,
+    printFiles: p.sources,
   });
   const chats = new ChatService(
     p.messes,
@@ -361,6 +366,7 @@ export function buildServices(p: Ports, config: AppConfig) {
     mess: new MessService(p.messes, p.messReports, p.features),
     orders,
     fees,
+    reviews: new ReviewService(p.orderReviews, p.messOrders, p.messes, orders, p.clock),
     phones,
     partnerLogin: new PartnerLoginService(
       p.ownerLogins,

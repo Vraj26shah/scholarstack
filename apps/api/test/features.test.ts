@@ -630,6 +630,7 @@ describe('toolbox and announcements', () => {
       ['attendance', 'soon', '/tools/attendance'],
       ['timetable', 'soon', '/tools/timetable'],
       ['mess-menu', 'soon', '/tools/mess-menu'],
+      ['shops', 'soon', '/tools/shops'],
     ]);
   });
 

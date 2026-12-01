@@ -12,3 +12,4 @@ export * from './device-label';
 export * from './course-blurbs';
 export * from './campus';
 export * from './fees';
+export * from './reviews';

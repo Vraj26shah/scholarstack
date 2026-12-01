@@ -19,6 +19,7 @@ import { OwnerLoginsPanel } from './owner-logins-panel';
 import { PageJobsPanel } from './page-jobs-panel';
 import { ProblemsPanel } from './problems-panel';
 import { PromoCodesPanel } from './promo-codes-panel';
+import { ReviewsPanel } from './reviews-panel';
 import { StorageMapPanel } from './storage-map-panel';
 import { StudentsPanel } from './students-panel';
 import { SupportPanel } from './support-panel';
@@ -234,13 +235,24 @@ export const GROUPS: Group[] = [
       },
       {
         key: 'mess',
-        label: 'Mess menus',
+        label: 'Messes, restaurants & shops',
         note: (
           <>
-            Hostel messes and day-scholar restaurants: <U>times and the week's menu</U>.
+            Hostel messes, day-scholar restaurants and campus shops (printing, snacks…):{' '}
+            <U>add one, choose its kind</U>, times and the week's menu.
           </>
         ),
         render: () => <MessMenusPanel />,
+      },
+      {
+        key: 'reviews',
+        label: 'Ratings & reviews',
+        note: (
+          <>
+            Every student rating of a finished order: <U>hide abuse</U>.
+          </>
+        ),
+        render: () => <ReviewsPanel />,
       },
       {
         key: 'orders',

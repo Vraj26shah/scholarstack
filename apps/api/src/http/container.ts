@@ -29,6 +29,7 @@ import type { PriceBook } from '../application/price-book';
 import type { ProblemService } from '../application/problems';
 import type { PromoCodeService } from '../application/promo-service';
 import type { ReaderService } from '../application/reader-service';
+import type { ReviewService } from '../application/review-service';
 import type { ShelfService } from '../application/shelf-service';
 import type { SignInGuard } from '../application/signin-guard';
 import type { StorageIndex } from '../application/storage-index';
@@ -77,6 +78,8 @@ export interface Container {
   orders: OrderService;
   /** Restaurant fees and settlements. */
   fees: FeeService;
+  /** Ratings and reviews of orders. */
+  reviews: ReviewService;
   /** Students' mobile numbers, checked once with an SMS code. */
   phones: PhoneService;
   /** Each call from Meta to the WhatsApp webhook, for the admin check. */

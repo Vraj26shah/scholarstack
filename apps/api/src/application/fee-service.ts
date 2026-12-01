@@ -8,6 +8,7 @@ import {
   type LedgerEntryDto,
   type SettlementDto,
   campusClock,
+  takesOrders,
 } from '@ss/contracts';
 import type {
   FeeRepository,
@@ -108,7 +109,7 @@ export class FeeService {
 
   private async restaurant(slug: string) {
     const mess = await this.messes.find(slug);
-    if (!mess || mess.kind !== 'restaurant') throw fail.notFound('That restaurant');
+    if (!mess || !takesOrders(mess.kind)) throw fail.notFound('That restaurant');
     return mess;
   }
 
@@ -347,7 +348,7 @@ export class FeeService {
     await this.reconcile().catch(() => 0);
     const today = this.today();
     const current = monthOf(today);
-    const restaurants = (await this.messes.list()).filter((m) => m.kind === 'restaurant');
+    const restaurants = (await this.messes.list()).filter((m) => takesOrders(m.kind));
     const monthStart = new Date(`${firstDay(current)}T00:00:00+05:30`);
     const [rules, entries, settlements, orders] = await Promise.all([
       this.fees.allRules(),

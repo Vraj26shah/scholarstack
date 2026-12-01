@@ -1,4 +1,4 @@
-import { type AppsSummaryDto, campusClock } from '@ss/contracts';
+import { type AppsSummaryDto, campusClock, takesOrders } from '@ss/contracts';
 import type {
   MessOrderRepository,
   MessRepository,
@@ -29,7 +29,7 @@ export async function appsSummary(p: {
     p.owners.list(),
     p.push.listAll(),
   ]);
-  const restaurants = messes.filter((m) => m.kind === 'restaurant');
+  const restaurants = messes.filter((m) => takesOrders(m.kind));
   const ownerEmails = new Set(restaurants.flatMap((m) => m.ownerEmails));
   // The same rule as the owners' Sales: accepted, ready, delivered, or paid by UPI and never collected.
   const sold = orders.filter((o) => isSold(o));

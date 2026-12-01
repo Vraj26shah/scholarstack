@@ -1,4 +1,4 @@
-import type { MessDish, MessInput } from '@ss/contracts';
+import { DEFAULT_PRINT_RATES, type MessDish, type MessInput, shopSchedule } from '@ss/contracts';
 
 /** "Idly; Sambar; Jalebi?" → dishes; a trailing "?" marks one that was hard to read. */
 export const dishes = (text: string): MessDish[] =>
@@ -14,11 +14,15 @@ export const dishes = (text: string): MessDish[] =>
  * The first menus, for testing before launch (both start unpublished: only admins see them).
  * The same rows are inserted by migration 20261123000100_mess_menus_and_reminders.
  */
+/** Fields only shops use, left empty on messes and restaurants. */
+const NOT_A_SHOP = { shopType: '', opens: '', closes: '', printRates: DEFAULT_PRINT_RATES } as const;
+
 export const SEED_MESSES: MessInput[] = [
   {
     slug: 'safal-hostel-mess',
     name: 'Safal hostel mess',
     kind: 'hostel',
+    ...NOT_A_SHOP,
     place: 'VIT Bhopal hostels',
     source: 'notice',
     note: 'Typed from the notice-board photos: week 1 from 12 Oct 2026, week 2 from 19 Oct, then they alternate (veg & non-veg).',
@@ -231,6 +235,7 @@ export const SEED_MESSES: MessInput[] = [
     slug: 'radha-rani-ka-dhaba',
     name: 'Radha Rani Ka · Vrindavan Dhaba',
     kind: 'restaurant',
+    ...NOT_A_SHOP,
     place: 'VIT Chauraha, Kothri',
     source: 'owner',
     note: 'Pure vegetarian dhaba and family restaurant. Free home delivery; parcels available. Serving hours are not on the menu card, so the times here are approximate.',
@@ -410,4 +415,91 @@ export const DEMO_DHABA_OFFERS: MessInput['offers'] = [
     startsOn: '',
     endsOn: '',
   },
+];
+
+/**
+ * Demo site only: two campus shops (a print shop and a snacks counter), so shop ordering, print
+ * jobs and the Partner app for shops can be tried. Made up; never seeded into the live database.
+ * Owner: shop.demo@gmail.com (Partner app: mobile 98765 00000, PIN 1234).
+ */
+const shop = (
+  input: Pick<
+    MessInput,
+    'slug' | 'name' | 'shopType' | 'place' | 'note' | 'orderNote' | 'order' | 'opens' | 'closes'
+  > &
+    Partial<MessInput>,
+): MessInput => ({
+  kind: 'shop',
+  source: 'owner',
+  prices: '',
+  phone: '+91 98765 00000',
+  ownerEmails: ['shop.demo@gmail.com'],
+  ordersOpen: true,
+  dailyOrderCap: 0,
+  offers: [],
+  upiId: '',
+  prepayAbove: 0,
+  printRates: DEFAULT_PRINT_RATES,
+  cycleStart: '2026-10-12',
+  published: false,
+  ...shopSchedule(input.opens, input.closes),
+  ...input,
+});
+const item = (name: string, price: number, note = '') => ({ name, price, note, photo: '', available: true });
+
+export const DEMO_SHOPS: MessInput[] = [
+  shop({
+    slug: 'campus-print-point',
+    name: 'Campus Print Point',
+    shopType: 'printing',
+    place: 'Near gate 2, VIT Chauraha',
+    note: 'Assignments, lab records, notes. Send the file, pay at the counter.',
+    orderNote: 'Pickup at the counter · Ready in about 20 min',
+    opens: '08:30',
+    closes: '21:30',
+    printRates: { bw: 2, colour: 10, bwDouble: 1, binding: 30 },
+    order: [
+      {
+        title: 'Binding & more',
+        items: [
+          item('Spiral binding', 30, 'up to 100 sheets'),
+          item('Lamination', 20, 'A4'),
+          item('Scan to PDF', 5, 'per page'),
+        ],
+      },
+      { title: 'Lab files', items: [item('Lab record file', 60), item('Practical file cover', 15)] },
+    ],
+  }),
+  shop({
+    slug: 'chauraha-snack-corner',
+    name: 'Chauraha Snack Corner',
+    shopType: 'snacks',
+    place: 'VIT Chauraha, Kothri',
+    note: 'Chips, cold drinks and chocolates. Delivered to the hostel gate.',
+    orderNote: 'Delivery to the gate · Pickup available',
+    opens: '10:00',
+    closes: '23:00',
+    order: [
+      {
+        title: 'Chips & namkeen',
+        items: [
+          item("Lay's Classic", 20),
+          item('Kurkure Masala Munch', 20),
+          item('Bingo Mad Angles', 20),
+          item('Haldiram Aloo Bhujia', 55, '200 g'),
+        ],
+      },
+      {
+        title: 'Cold drinks',
+        items: [
+          item('Coca-Cola', 40, '750 ml'),
+          item('Sprite', 40, '750 ml'),
+          item('Frooti', 20),
+          item('Red Bull', 125),
+        ],
+      },
+      { title: 'Chocolates', items: [item('Dairy Milk', 50), item('KitKat', 30), item('5 Star', 20)] },
+      { title: 'Instant food', items: [item('Maggi', 15), item('Cup noodles', 50)] },
+    ],
+  }),
 ];

@@ -4,6 +4,13 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Campus shops, print orders, ratings & reviews, and a cleaner mess page (1 Dec)
+- **Campus shops**: a third kind of partner next to hostel messes and restaurants. Admin › Campus › Messes, restaurants & shops → Add → "Shop", then what it sells: Printing & xerox, Snacks & drinks, Stationery or General store, with opening hours. Shops use the same orders, chat, handover codes, fees, sales and Partner app as restaurants, but have no tiffin or weekly menu. Students find them at **/tools/shops** (filter by type, open/closed, rating), and in the app's Tools tab and a Shops shortcut on Today. Own launch switch `shops` (starts as coming soon), so the mess menu and shops launch separately.
+- **Print orders**: a printing shop sets per-side prices (B&W, colour, B&W both sides) and spiral binding. Students upload a PDF, JPG or PNG (up to 15 MB); the server counts the pages and prices each copy from the shop's rates, never the browser's numbers. The shop opens the file from the order on the dashboard or in the Partner app. Only the shop's owners, admins and that student can open a file; files are deleted 7 days after upload (daily run).
+- **Ratings & reviews, one per order**: only the student who received an order can rate it (1–5 stars and an optional comment), for 30 days after it arrives; it shows on the order screen and in My orders. The restaurant or shop replies from its Reviews tab (website and Partner › More); replies show under the review. Owners can also rate the customer privately; other places see the average next to the no-shows. Every restaurant and shop page shows its average and a Reviews tab. Admin › Campus › Ratings & reviews hides abusive reviews.
+- **Mess page redesign**: one header with the place's icon, rating, open/closed, price chips and Order / Call / Share / Change in one row. Restaurants are split into tabs (Order · This week's menu · Reviews) instead of one very long page; hostel messes keep the week grid. The owner dashboard and Partner app adapt to shops (Items, Details & hours, no Tiffin or Weekly menu).
+- Migrations `20261201000100_campus_shops` (shop kind, shop type, hours, print rates, `shops` feature) and `20261201000200_order_reviews`. Demo build: Campus Print Point and Chauraha Snack Corner (owner `shop.demo@gmail.com`, Partner app 98765 00000 / PIN 1234) and sample reviews on the dhaba.
+
 ### Download page: student app only (29 Nov)
 - The SS Partner (restaurant) download is no longer shown on /get-app. The file stays at its address for owners who are sent the link, and for the Partner app's update card.
 

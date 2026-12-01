@@ -141,7 +141,7 @@ export interface MessOrderRecord {
   messSlug: string;
   userId: string;
   email: string;
-  lines: { name: string; qty: number; price: number; detail: string }[];
+  lines: { name: string; qty: number; price: number; detail: string; file?: string; fileName?: string }[];
   total: number;
   mode: 'delivery' | 'pickup';
   address: string;
@@ -573,4 +573,44 @@ export interface FeeRepository {
   allSettlements(): Promise<SettlementRecord[]>;
   /** False when that month is already closed. */
   close(s: SettlementRecord): Promise<boolean>;
+}
+
+// ── Ratings and reviews (one row per order) ──
+
+export interface OrderReviewRecord {
+  orderId: string;
+  messSlug: string;
+  userId: string;
+  /** The student's stars (0 = not rated yet: the row may exist only for the owner's rating). */
+  stars: number;
+  comment: string;
+  /** Reviewer's first name and what they bought, copied when they review. */
+  name: string;
+  items: string;
+  reviewedAt: Date | null;
+  reply: string;
+  replyAt: Date | null;
+  hidden: boolean;
+  /** The owner's private rating of the customer (0 = none). */
+  customerStars: number;
+  customerNote: string;
+  updatedAt: Date;
+}
+
+export type OrderReviewKey = Pick<OrderReviewRecord, 'orderId' | 'messSlug' | 'userId'>;
+export type OrderReviewFields = Partial<
+  Omit<OrderReviewRecord, 'orderId' | 'messSlug' | 'userId' | 'updatedAt'>
+>;
+
+export interface OrderReviewRepository {
+  find(orderId: string): Promise<OrderReviewRecord | null>;
+  findMany(orderIds: string[]): Promise<OrderReviewRecord[]>;
+  /** Rated reviews at one place (or every place), newest first. */
+  listRated(slug: string | null, limit: number): Promise<OrderReviewRecord[]>;
+  /** Each place's students' stars (rated, not hidden), for averages. */
+  starsByPlace(): Promise<{ messSlug: string; stars: number }[]>;
+  /** The stars owners gave these customers. */
+  customerStars(userIds: string[]): Promise<{ userId: string; stars: number }[]>;
+  /** Creates the order's row if needed, then sets these fields. */
+  upsert(key: OrderReviewKey, fields: OrderReviewFields): Promise<OrderReviewRecord>;
 }

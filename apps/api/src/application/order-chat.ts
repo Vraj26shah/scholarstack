@@ -16,6 +16,7 @@ import {
   type OrderStatusCounts,
   campusClock,
   normaliseEmail,
+  takesOrders,
 } from '@ss/contracts';
 import type {
   ChatMessageRecord,
@@ -399,7 +400,7 @@ export class ChatService {
     const openReportOrders = new Set(reports.filter((r) => r.status === 'new').map((r) => r.orderId));
     const restaurants: AdminRestaurantStatsDto[] = await Promise.all(
       messes
-        .filter((m) => m.kind === 'restaurant')
+        .filter((m) => takesOrders(m.kind))
         .map(async (m) => {
           const mine = recent.filter((o) => o.messSlug === m.slug);
           const todayCounts = zeroCounts();
@@ -475,7 +476,7 @@ export class ChatService {
   /** A test alert to every owner device of a restaurant: does the owner actually hear orders? */
   async testAlert(slug: string) {
     const mess = await this.messes.find(slug);
-    if (!mess || mess.kind !== 'restaurant') throw fail.notFound('That restaurant');
+    if (!mess || !takesOrders(mess.kind)) throw fail.notFound('That restaurant');
     if (!this.events.pushConfigured) throw fail.badRequest('Push is not set up on the server (VAPID keys).');
     return this.events.toOwners(mess, {
       title: `Test alert · ${mess.name}`,

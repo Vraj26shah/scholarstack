@@ -54,14 +54,15 @@ test('mess menu: students see "coming soon"; an admin picks a mess, reads the da
   await expect(page.getByRole('region', { name: 'Meals now' })).toBeVisible();
   const phone = info.project.name === 'phone';
   // The week grid, like the timetable: meals across, days down, today marked (phones start on Day).
-  if (phone) await page.getByRole('tab', { name: 'Week' }).click();
+  if (phone) await page.getByRole('tab', { name: 'Week', exact: true }).click();
   const grid = page.getByRole('table');
   for (const meal of ['Breakfast', 'Lunch', 'High tea', 'Dinner'])
     await expect(grid.getByRole('columnheader', { name: new RegExp(meal) })).toBeVisible();
   await expect(grid.getByRole('rowheader', { name: /^Mon/ })).toBeVisible();
   await expect(grid.locator('tr[aria-current="date"]')).toHaveCount(1);
   await expect(grid.getByText('Dal fry').first()).toBeVisible();
-  await expect(grid.getByText('Chenna saag')).toHaveAttribute('title', /Hard to read/);
+  // Both weeks of Safal's menu have dishes marked hard to read (which week shows depends on the date).
+  await expect(grid.locator('[title*="Hard to read"]').first()).toBeVisible();
   await shot(page, 'mess-hostel', info.project.name);
   // One day at a time.
   await page.getByRole('tab', { name: 'Day' }).click();
@@ -80,21 +81,31 @@ test('mess menu: students see "coming soon"; an admin picks a mess, reads the da
   await expect(page.getByRole('heading', { name: 'Safal hostel mess' })).toBeVisible();
   await page.goto('/m/radha-rani-ka-dhaba');
   await expect(page.getByRole('heading', { name: /Radha Rani/, level: 2 })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Share link' }).first()).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share', exact: true }).first()).toBeVisible();
   await expect(page.getByText('Mess thali ₹80')).toBeVisible();
+  // A restaurant taking orders opens on Order; its week is the next tab, and it has reviews.
+  await expect(page.getByRole('tab', { name: 'Order', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
+  await expect(page.getByRole('tab', { name: /^Reviews/ })).toBeVisible();
+  await page.getByRole('tab', { name: "This week's menu" }).click();
   await page.getByRole('tab', { name: 'Day', exact: true }).click(); // a fresh page opens on the week (laptop)
   await page.getByRole('tab', { name: 'Thursday' }).click();
   await expect(page.getByRole('heading', { name: 'Lunch', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Breakfast', exact: true })).toHaveCount(0);
   await expect(page.getByText('Chhole bhature').first()).toBeVisible();
-  await page.getByRole('tab', { name: 'Week' }).click();
+  await page.getByRole('tab', { name: 'Week', exact: true }).click();
   await expect(page.getByRole('table').getByRole('columnheader')).toHaveCount(3); // day, lunch, dinner
   await shot(page, 'mess-restaurant', info.project.name);
 
   // Ordering: the current thali, an order slip, a confirmed number, then the restaurant's own screen.
   await expect(page.getByText('Mess thali ₹80')).toBeVisible();
   await page.getByRole('button', { name: 'Order now' }).click();
-  await expect(page.getByRole('heading', { name: 'Order', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Order', exact: true })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  );
   await page.getByRole('button', { name: /^Add .*thali/ }).click();
   await page.getByRole('button', { name: /^One more .*thali/ }).click();
   await page.getByRole('button', { name: 'Add Butter roti' }).click();
@@ -243,7 +254,8 @@ test('mess menu: students see "coming soon"; an admin picks a mess, reads the da
   await expect(page.getByText('Accepted, being made · “Ready in 15 min”')).toBeVisible();
   if (info.project.name === 'phone') await page.getByRole('button', { name: 'Back to the menu' }).click();
 
-  // Meal reminders live in the menu page itself.
+  // Meal reminders live in the menu page itself (a restaurant's "This week's menu" tab).
+  await page.getByRole('tab', { name: "This week's menu" }).click();
   await expect(page.getByRole('heading', { name: 'Meal reminders' })).toBeVisible();
 
   // "Something changed? Tell us" reaches Admin › Campus › Menu reports.

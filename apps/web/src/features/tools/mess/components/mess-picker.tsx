@@ -5,6 +5,7 @@ import { ChevronDown, SearchIcon } from '../../../../shared/ui/icons';
 export const KIND_LABEL: Record<MessKind, string> = {
   hostel: 'Hostel mess',
   restaurant: 'Restaurant for day scholars',
+  shop: 'Campus shop',
 };
 
 type Filter = 'all' | MessKind;

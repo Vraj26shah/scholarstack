@@ -13,6 +13,7 @@ const CHOICES: { status: FeatureStatus; label: string; hint: string }[] = [
 /** What each feature covers in the app, so the switch says what it changes. */
 const COVERS: Record<string, string> = {
   'mess-menu': 'Food tab, menus, Order food, My orders, order trackers',
+  shops: 'Campus shops: printing, snacks, stationery; the Shops shortcut',
   timetable: 'Classes on Today, class reminders',
   attendance: 'Attendance on Today, exam countdown',
   cgpa: 'CGPA shortcut',

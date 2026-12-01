@@ -31,6 +31,7 @@ import {
 import { FcmPushSender, SplitPushSender, readServiceAccount } from '../infrastructure/fcm';
 import { BrevoMailer, NoMailer } from '../infrastructure/mail';
 import { RazorpayGateway } from '../infrastructure/payments';
+import { SupabaseOrderReviews } from '../infrastructure/reviews-supabase';
 import { SupabaseSessionMinter } from '../infrastructure/session-minter';
 import { NoSms, TwilioVerifySms, TwoFactorSms } from '../infrastructure/sms-verifier';
 import {
@@ -150,6 +151,7 @@ export function supabaseContainer(env: SupabaseEnv, runtime: RuntimeAdapters): C
       riderLocations: new SupabaseRiderLocations(db),
       whatsappLog: new SupabaseWhatsAppLog(db),
       fees: new SupabaseFees(db),
+      orderReviews: new SupabaseOrderReviews(db),
       // One SMS service: 2Factor (India) when its key is set, else Twilio Verify, else none (then
       // ordering keeps the "tick to confirm your number" box).
       sms: env.TWOFACTOR_API_KEY?.trim()

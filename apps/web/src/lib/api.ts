@@ -10,6 +10,8 @@ import type {
   ChatMessageInput,
   ChatReportDto,
   ChatReportStatus,
+  CustomerRatingDto,
+  CustomerRatingInput,
   FeeEntryInput,
   FeeRuleInput,
   FeeStatementDto,
@@ -23,6 +25,7 @@ import type {
   MessReportStatus,
   MessSummaryDto,
   OrderChatDto,
+  OrderReviewDto,
   OwnedMessDto,
   OwnerCustomerDetailDto,
   OwnerCustomerDto,
@@ -31,6 +34,7 @@ import type {
   OwnerSetupCodeDto,
   PartnerSessionDto,
   PlaceMessOrderInput,
+  PlaceReviewsDto,
   PushAccountInput,
   PushDeviceDto,
   PushRunDto,
@@ -38,6 +42,8 @@ import type {
   PushSubscribeInput,
   ReminderPrefs,
   ReplyTimeDto,
+  ReviewDto,
+  ReviewInput,
   TiffinSheetDto,
 } from '@ss/contracts';
 import type {
@@ -264,6 +270,20 @@ export class ApiClient {
   // Mess menus and reminders
   messes = () => this.request<MessSummaryDto[]>('GET', '/mess');
   mess = (slug: string) => this.request<MessDto>('GET', `/mess/${encodeURIComponent(slug)}`);
+  /** Ratings and reviews: a place's public reviews, rating an order, owners' replies. */
+  placeReviews = (slug: string) =>
+    this.request<PlaceReviewsDto>('GET', `/mess/${encodeURIComponent(slug)}/reviews`);
+  reviewOrder = (id: string, r: ReviewInput) =>
+    this.request<OrderReviewDto>('PUT', `/me/mess-orders/${encodeURIComponent(id)}/review`, r);
+  ownerReviews = (slug: string) =>
+    this.request<PlaceReviewsDto>('GET', `/owner/messes/${encodeURIComponent(slug)}/reviews`);
+  ownerReply = (id: string, reply: string) =>
+    this.request<ReviewDto>('PUT', `/owner/orders/${encodeURIComponent(id)}/reply`, { reply });
+  ownerRateCustomer = (id: string, r: CustomerRatingInput) =>
+    this.request<CustomerRatingDto>('PUT', `/owner/orders/${encodeURIComponent(id)}/customer-rating`, r);
+  adminReviews = () => this.request<(ReviewDto & { messSlug: string })[]>('GET', '/admin/reviews');
+  adminHideReview = (id: string, hidden: boolean) =>
+    this.request<{ ok: true }>('PUT', `/admin/reviews/${encodeURIComponent(id)}`, { hidden });
   reportMess = (r: MessReportInput) => this.request<{ ok: true }>('POST', '/mess/reports', r);
   pushStatus = () => this.request<PushStatusDto>('GET', '/push/status');
   pushSubscribe = (s: PushSubscribeInput) => this.request<{ ok: true }>('POST', '/push/subscribe', s);
@@ -474,6 +494,27 @@ export class ApiClient {
       undefined,
       this.chatSide('owner'),
     );
+  /** A file for a printing shop: the raw bytes; the server counts the pages. */
+  printUpload = (slug: string, file: Blob) =>
+    this.request<{ file: string; pages: number }>(
+      'POST',
+      `/messes/${encodeURIComponent(slug)}/print-file`,
+      file,
+    );
+  /** A print file (it needs the sign-in token): a local address to open or save. */
+  async printFile(slug: string, file: string): Promise<string> {
+    const token = await this.tokenSource();
+    const res = await fetch(
+      `${this.base}/print-files/${encodeURIComponent(slug)}/${encodeURIComponent(file)}`,
+      {
+        credentials: 'same-origin',
+        headers: token ? { authorization: `Bearer ${token}` } : {},
+      },
+    );
+    if (!res.ok)
+      throw new ApiError(res.status, 'INTERNAL', 'Could not open that file. It may have been deleted.');
+    return URL.createObjectURL(await res.blob());
+  }
   /** A private chat photo, as a local address for an <img> (it needs the sign-in token). */
   async chatPhoto(orderId: string, file: string): Promise<string> {
     const token = await this.tokenSource();

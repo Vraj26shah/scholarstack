@@ -1,5 +1,6 @@
 import {
   DAY_NAMES,
+  DEFAULT_PRINT_RATES,
   MAX_OWNERS,
   MEAL_KEYS,
   MEAL_NAMES,
@@ -9,7 +10,12 @@ import {
   type MessKind,
   type MessMeal,
   type MessWeek,
+  SHOP_TYPES,
+  SHOP_TYPE_TEXT,
+  type ShopType,
   campusClock,
+  shopSchedule,
+  takesOrders,
 } from '@ss/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -18,6 +24,8 @@ import { api, friendly } from '../../lib/api';
 import { Button } from '../../shared/ui/button';
 import { ErrorState, Skeleton } from '../../shared/ui/feedback';
 import { MenuCardEditor } from '../restaurant/menu-card-editor';
+import { PrintRatesEditor } from '../restaurant/print-rates-editor';
+import { placeLink } from '../restaurant/shared';
 import { WeekChartEditor } from '../restaurant/week-chart-editor';
 import { PushDelivery } from './push-delivery';
 import { PersonTest } from './push-test';
@@ -41,12 +49,22 @@ const DEFAULT_MEALS: Record<MessKind, MessMeal[]> = {
     { key: 'lunch', start: '12:00', end: '15:00', extras: '' },
     { key: 'dinner', start: '19:00', end: '22:00', extras: '' },
   ],
+  shop: shopSchedule('', '').meals,
+};
+const KIND_TEXT: Record<MessKind, string> = {
+  hostel: 'Hostel mess',
+  restaurant: 'Restaurant for day scholars',
+  shop: 'Shop',
 };
 
 const newMess = (): MessInput => ({
   slug: '',
   name: '',
   kind: 'hostel',
+  shopType: '',
+  opens: '',
+  closes: '',
+  printRates: DEFAULT_PRINT_RATES,
   place: '',
   source: 'notice',
   note: '',
@@ -99,11 +117,16 @@ export function MessMenusPanel() {
       title="Mess menus"
       aside={
         <Button variant="brand" onClick={() => setEditing({ form: newMess(), isNew: true })}>
-          Add a mess or restaurant
+          Add a mess, restaurant or shop
         </Button>
       }
     >
       <LaunchNote live={status('mess-menu') === 'live'} what="The mess menu" />
+      <LaunchNote
+        live={status('shops') === 'live'}
+        what="Campus shops"
+        liveText="Students see published shops under Campus shops."
+      />
       {q.isLoading ? (
         <Skeleton className="h-40" />
       ) : q.isError ? (
@@ -117,17 +140,22 @@ export function MessMenusPanel() {
               <span className="flex-1 min-w-[200px] flex flex-col">
                 <span className="font-semibold text-ink">{m.name}</span>
                 <span className="text-[13px] text-ink2">
-                  {m.kind === 'hostel' ? 'Hostel mess' : 'Restaurant for day scholars'} ·{' '}
-                  {m.source === 'owner' ? "owner's menu" : 'from the notice board'} ·{' '}
-                  {plural(m.weeks.length, 'week')} · updated{' '}
+                  {m.kind === 'shop'
+                    ? `${SHOP_TYPE_TEXT[(m.shopType || 'general') as ShopType].name} shop`
+                    : KIND_TEXT[m.kind]}{' '}
+                  ·{' '}
+                  {m.kind === 'shop'
+                    ? plural(
+                        m.order.reduce((n, s) => n + s.items.length, 0),
+                        'item',
+                      )
+                    : `${m.source === 'owner' ? "owner's menu" : 'from the notice board'} · ${plural(m.weeks.length, 'week')}`}{' '}
+                  · updated{' '}
                   {new Date(m.updatedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
                 </span>
               </span>
               <StatusPill status={m.published ? 'live' : 'draft'} />
-              <Link
-                to={`/tools/mess-menu?mess=${m.slug}`}
-                className="text-[14px] font-semibold text-ink2 hover:text-ink"
-              >
+              <Link to={placeLink(m)} className="text-[14px] font-semibold text-ink2 hover:text-ink">
                 View
               </Link>
               <Button
@@ -182,7 +210,7 @@ function MessEditor({
   const [cardTouched, setCardTouched] = useState(false);
   // Open with the restaurant's current menu card (its owner may have just changed it).
   useEffect(() => {
-    if (isNew || initial.kind !== 'restaurant') return;
+    if (isNew || !takesOrders(initial.kind)) return;
     let live = true;
     void api.ownerMess(initial.slug).then(
       (m) => live && setForm((f) => ({ ...f, order: m.order })),
@@ -214,17 +242,20 @@ function MessEditor({
 
   const save = useMutation({
     mutationFn: async () => {
-      if (isNew) return api.adminCreateMess(form);
+      // A shop has no meals or weekly menu: its one "meal" is its opening hours.
+      const body: MessInput =
+        form.kind === 'shop' ? { ...form, source: 'owner', ...shopSchedule(form.opens, form.closes) } : form;
+      if (isNew) return api.adminCreateMess(body);
       // The owner may have changed their menu card meanwhile: unless it was edited here, save the
       // card exactly as it is on the server now, never this screen's older copy.
       const order =
-        initial.kind === 'restaurant' && !cardTouched
+        takesOrders(initial.kind) && !cardTouched
           ? await api.ownerMess(initial.slug).then(
               (m) => m.order,
               () => form.order,
             )
           : form.order;
-      return api.adminSaveMess(initial.slug, { ...form, order });
+      return api.adminSaveMess(initial.slug, { ...body, order });
     },
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['admin-messes'] });
@@ -245,7 +276,7 @@ function MessEditor({
 
   return (
     <Panel
-      title={isNew ? 'New mess or restaurant' : form.name}
+      title={isNew ? 'New mess, restaurant or shop' : form.name}
       aside={
         <Button variant="ghost" onClick={onClose}>
           Back to all menus
@@ -281,24 +312,62 @@ function MessEditor({
               set({
                 kind,
                 meals: DEFAULT_MEALS[kind],
-                source: kind === 'restaurant' ? 'owner' : form.source,
+                source: kind === 'hostel' ? form.source : 'owner',
+                shopType: kind === 'shop' ? form.shopType || 'printing' : '',
               });
             }}
           >
             <option value="hostel">Hostellers: hostel mess (4 meals)</option>
             <option value="restaurant">Day scholars: restaurant (lunch & dinner)</option>
+            <option value="shop">Shop: printing, snacks, stationery… (orders all day)</option>
           </select>
         </Field>
-        <Field label="Where the menu came from">
-          <select
-            className={input}
-            value={form.source}
-            onChange={(e) => set({ source: e.target.value as MessInput['source'] })}
-          >
-            <option value="notice">Typed from the notice board</option>
-            <option value="owner">As given by the owner</option>
-          </select>
-        </Field>
+        {form.kind === 'shop' ? (
+          <>
+            <Field label="What the shop sells">
+              <select
+                className={input}
+                value={form.shopType || 'general'}
+                onChange={(e) => set({ shopType: e.target.value as ShopType })}
+              >
+                {SHOP_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {SHOP_TYPE_TEXT[t].emoji} {SHOP_TYPE_TEXT[t].name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Opens">
+                <input
+                  type="time"
+                  className={input}
+                  value={form.opens}
+                  onChange={(e) => set({ opens: e.target.value })}
+                />
+              </Field>
+              <Field label="Closes">
+                <input
+                  type="time"
+                  className={input}
+                  value={form.closes}
+                  onChange={(e) => set({ closes: e.target.value })}
+                />
+              </Field>
+            </div>
+          </>
+        ) : (
+          <Field label="Where the menu came from">
+            <select
+              className={input}
+              value={form.source}
+              onChange={(e) => set({ source: e.target.value as MessInput['source'] })}
+            >
+              <option value="notice">Typed from the notice board</option>
+              <option value="owner">As given by the owner</option>
+            </select>
+          </Field>
+        )}
         <Field label="Place">
           <input
             className={input}
@@ -307,15 +376,17 @@ function MessEditor({
             onChange={(e) => set({ place: e.target.value })}
           />
         </Field>
-        <Field label="Week 1 starts on (a rotating menu counts from here)">
-          <input
-            className={input}
-            type="date"
-            value={form.cycleStart}
-            onChange={(e) => e.target.value && set({ cycleStart: e.target.value })}
-          />
-        </Field>
-        {form.source === 'owner' && (
+        {form.kind !== 'shop' && (
+          <Field label="Week 1 starts on (a rotating menu counts from here)">
+            <input
+              className={input}
+              type="date"
+              value={form.cycleStart}
+              onChange={(e) => e.target.value && set({ cycleStart: e.target.value })}
+            />
+          </Field>
+        )}
+        {form.source === 'owner' && form.kind !== 'shop' && (
           <Field label="Prices, exactly as the owner gave them (separate with ·)" className="sm:col-span-2">
             <input
               className={input}
@@ -326,7 +397,7 @@ function MessEditor({
             />
           </Field>
         )}
-        {form.kind === 'restaurant' && (
+        {takesOrders(form.kind) && (
           <>
             <Field label="Owner's mobile (the Call button on their page and in order chats)">
               <input
@@ -358,11 +429,13 @@ function MessEditor({
             </Field>
 
             <section
-              aria-label="Restaurant owners"
+              aria-label={form.kind === 'shop' ? 'Shop owners' : 'Restaurant owners'}
               className="sm:col-span-2 rounded-2xl bg-sunk p-4 sm:p-5 flex flex-col gap-3"
             >
               <div className="flex flex-col gap-1">
-                <h3 className="m-0 text-[18px] font-bold text-ink">Restaurant owners</h3>
+                <h3 className="m-0 text-[18px] font-bold text-ink">
+                  {form.kind === 'shop' ? 'Shop owners' : 'Restaurant owners'}
+                </h3>
                 <p className="m-0 text-[14px] leading-relaxed text-ink2 max-w-[720px]">
                   Add the email the owner will sign in with (Gmail or any address). They sign in at{' '}
                   <strong className="text-ink">{window.location.host}/sign-in</strong> and land on{' '}
@@ -471,66 +544,81 @@ function MessEditor({
         </Field>
       </div>
 
-      <section className="flex flex-col gap-2">
-        <h3 className="m-0 text-[18px] font-bold">Meals and times</h3>
-        <p className="m-0 text-[14px] text-ink2">
-          Reminders go out before the start time. "Also served" shows under every one of that meal.
-        </p>
-        <div className="flex flex-col gap-2 max-w-[900px]">
-          {MEAL_KEYS.map((k) => {
-            const m = served(k);
-            return (
-              <div key={k} className="grid gap-2 items-center sm:grid-cols-[150px_110px_110px_1fr]">
-                <label className="flex items-center gap-2 font-semibold text-[15px]">
-                  <input
-                    type="checkbox"
-                    className="w-5 h-5 accent-[var(--teal)]"
-                    checked={!!m}
-                    onChange={(e) => setMeal(k, e.target.checked ? {} : null)}
-                  />
-                  {MEAL_NAMES[k]}
-                </label>
-                {m && (
-                  <>
-                    <input
-                      aria-label={`${MEAL_NAMES[k]} starts`}
-                      type="time"
-                      className={input}
-                      value={m.start}
-                      onChange={(e) => e.target.value && setMeal(k, { start: e.target.value })}
-                    />
-                    <input
-                      aria-label={`${MEAL_NAMES[k]} ends`}
-                      type="time"
-                      className={input}
-                      value={m.end}
-                      onChange={(e) => e.target.value && setMeal(k, { end: e.target.value })}
-                    />
-                    <input
-                      aria-label={`Also served at ${MEAL_NAMES[k]}`}
-                      className={input}
-                      placeholder="Also served: roti, rice, pickle"
-                      maxLength={200}
-                      value={m.extras}
-                      onChange={(e) => setMeal(k, { extras: e.target.value })}
-                    />
-                  </>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      {form.kind === 'shop' && form.shopType === 'printing' && (
+        <section className="flex flex-col gap-3" aria-label="Print prices">
+          <h3 className="m-0 text-[18px] font-bold">Print prices</h3>
+          <p className="m-0 text-[14px] text-ink2 max-w-[760px]">
+            Students send a PDF or photo and pick copies, colour and sides; the price is worked out from
+            these. The owner can change them in their dashboard too.
+          </p>
+          <PrintRatesEditor value={form.printRates} onChange={(printRates) => set({ printRates })} />
+        </section>
+      )}
 
-      {form.kind === 'restaurant' && !isNew && (
+      {form.kind !== 'shop' && (
+        <section className="flex flex-col gap-2">
+          <h3 className="m-0 text-[18px] font-bold">Meals and times</h3>
+          <p className="m-0 text-[14px] text-ink2">
+            Reminders go out before the start time. "Also served" shows under every one of that meal.
+          </p>
+          <div className="flex flex-col gap-2 max-w-[900px]">
+            {MEAL_KEYS.map((k) => {
+              const m = served(k);
+              return (
+                <div key={k} className="grid gap-2 items-center sm:grid-cols-[150px_110px_110px_1fr]">
+                  <label className="flex items-center gap-2 font-semibold text-[15px]">
+                    <input
+                      type="checkbox"
+                      className="w-5 h-5 accent-[var(--teal)]"
+                      checked={!!m}
+                      onChange={(e) => setMeal(k, e.target.checked ? {} : null)}
+                    />
+                    {MEAL_NAMES[k]}
+                  </label>
+                  {m && (
+                    <>
+                      <input
+                        aria-label={`${MEAL_NAMES[k]} starts`}
+                        type="time"
+                        className={input}
+                        value={m.start}
+                        onChange={(e) => e.target.value && setMeal(k, { start: e.target.value })}
+                      />
+                      <input
+                        aria-label={`${MEAL_NAMES[k]} ends`}
+                        type="time"
+                        className={input}
+                        value={m.end}
+                        onChange={(e) => e.target.value && setMeal(k, { end: e.target.value })}
+                      />
+                      <input
+                        aria-label={`Also served at ${MEAL_NAMES[k]}`}
+                        className={input}
+                        placeholder="Also served: roti, rice, pickle"
+                        maxLength={200}
+                        value={m.extras}
+                        onChange={(e) => setMeal(k, { extras: e.target.value })}
+                      />
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {takesOrders(form.kind) && !isNew && (
         <section className="flex flex-col gap-3" aria-label="Menu card">
           <div className="flex flex-wrap items-baseline justify-between gap-3">
-            <h3 className="m-0 text-[18px] font-bold">Menu card: what students can order</h3>
+            <h3 className="m-0 text-[18px] font-bold">
+              {form.kind === 'shop' ? 'Items: what students can order' : 'Menu card: what students can order'}
+            </h3>
             <Link
               to={`/orders?mess=${initial.slug}`}
               className="text-[14px] font-semibold text-ink2 underline underline-offset-2 hover:text-ink"
             >
-              Open the restaurant's dashboard (orders)
+              Open the {form.kind === 'shop' ? 'shop' : 'restaurant'}'s dashboard (orders)
             </Link>
           </div>
           <p className="m-0 text-[14px] text-ink2 max-w-[760px]">
@@ -548,10 +636,17 @@ function MessEditor({
         </section>
       )}
 
-      <section className="flex flex-col gap-3">
-        <h3 className="m-0 text-[18px] font-bold">The week's menu</h3>
-        <WeekChartEditor meals={form.meals} weeks={form.weeks} cycleStart={form.cycleStart} onChange={set} />
-      </section>
+      {form.kind !== 'shop' && (
+        <section className="flex flex-col gap-3">
+          <h3 className="m-0 text-[18px] font-bold">The week's menu</h3>
+          <WeekChartEditor
+            meals={form.meals}
+            weeks={form.weeks}
+            cycleStart={form.cycleStart}
+            onChange={set}
+          />
+        </section>
+      )}
 
       <label className="flex items-start gap-3 max-w-[700px] text-[15px]">
         <input
@@ -563,7 +658,9 @@ function MessEditor({
         <span>
           <strong>Published</strong>
           <span className="block text-[14px] text-ink2">
-            Students see this menu once the mess menu tool is launched. Unpublished menus are for admins only.
+            {form.kind === 'shop'
+              ? 'Students see this shop once Campus shops is launched. Unpublished shops are for admins only.'
+              : 'Students see this menu once the mess menu tool is launched. Unpublished menus are for admins only.'}
           </span>
         </span>
       </label>
@@ -577,10 +674,7 @@ function MessEditor({
           {save.isPending ? 'Saving…' : isNew ? 'Add it' : 'Save'}
         </Button>
         {!isNew && (
-          <Link
-            to={`/tools/mess-menu?mess=${initial.slug}`}
-            className="text-[14px] font-semibold text-ink2 hover:text-ink"
-          >
+          <Link to={placeLink(initial)} className="text-[14px] font-semibold text-ink2 hover:text-ink">
             View it as students do
           </Link>
         )}

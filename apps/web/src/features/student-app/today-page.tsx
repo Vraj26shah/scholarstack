@@ -15,7 +15,7 @@ import { api } from '../../lib/api';
 import { useFeatureLive, useFoodLive } from '../../lib/food-live';
 import { useSession } from '../../lib/session';
 import { Page } from '../../shared/ui/chrome';
-import { Bowl, Calculator, Calendar, Check, ShelfIcon, Upload } from '../../shared/ui/icons';
+import { Bowl, Calculator, Calendar, Check, Printer, ShelfIcon, Upload } from '../../shared/ui/icons';
 import { GetAppNudge } from '../get-app/get-app-nudge';
 import { verdict } from '../tools/attendance/components/plan-subject-row';
 import { type SubjectPlan, campusToday, planFor, readState, upcomingExam } from '../tools/attendance/planner';
@@ -103,6 +103,7 @@ export default function TodayPage() {
   const timetableOn = useFeatureLive('timetable');
   const attendanceOn = useFeatureLive('attendance');
   const cgpaOn = useFeatureLive('cgpa');
+  const shopsOn = useFeatureLive('shops');
   const mess = useQuery({
     queryKey: ['mess', slug],
     queryFn: () => api.mess(slug!),
@@ -313,12 +314,21 @@ export default function TodayPage() {
                     },
                   ]
                 : []),
-              ...(food
+              ...(food || shopsOn
                 ? [
                     {
                       to: '/my-orders',
                       label: 'Orders',
                       icon: <Bowl size={22} />,
+                    },
+                  ]
+                : []),
+              ...(shopsOn
+                ? [
+                    {
+                      to: '/tools/shops',
+                      label: 'Shops',
+                      icon: <Printer size={22} />,
                     },
                   ]
                 : []),

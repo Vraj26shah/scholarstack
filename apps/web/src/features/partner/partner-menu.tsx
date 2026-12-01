@@ -1,4 +1,10 @@
-import type { MessDto, MessOrderSection, OwnedMessDto, OwnerMessInput } from '@ss/contracts';
+import {
+  DEFAULT_PRINT_RATES,
+  type MessDto,
+  type MessOrderSection,
+  type OwnedMessDto,
+  type OwnerMessInput,
+} from '@ss/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -10,6 +16,9 @@ import { bigButton } from './partner-app';
 
 /** The fields the owner's save takes, from the restaurant as loaded. */
 export const ownerForm = (m: MessDto): OwnerMessInput => ({
+  opens: m.opens ?? '',
+  closes: m.closes ?? '',
+  printRates: m.printRates ?? DEFAULT_PRINT_RATES,
   name: m.name,
   place: m.place,
   note: m.note,

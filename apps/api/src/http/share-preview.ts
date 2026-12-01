@@ -35,12 +35,18 @@ export function messMeta(
   url: string,
 ): ShareMeta {
   const restaurant = m.kind === 'restaurant';
+  const shop = m.kind === 'shop';
   const where = m.place ? ` · ${m.place}` : '';
-  const what = restaurant
-    ? `Today's menu, prices${m.ordersOpen ? ' and ordering' : ''}`
-    : "Today's food and the whole week";
+  const what = shop
+    ? `What they sell, prices${m.ordersOpen ? ' and ordering' : ''}`
+    : restaurant
+      ? `Today's menu, prices${m.ordersOpen ? ' and ordering' : ''}`
+      : "Today's food and the whole week";
   return {
-    title: clip(`${m.name}${where} · ${restaurant ? 'menu & ordering' : 'mess menu'}`, 90),
+    title: clip(
+      `${m.name}${where} · ${shop ? 'order online' : restaurant ? 'menu & ordering' : 'mess menu'}`,
+      90,
+    ),
     description: clip(`${what} on Scholars Stack.${m.prices ? ` ${m.prices}.` : ''}`, 200),
     url,
   };

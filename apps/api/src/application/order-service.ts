@@ -17,6 +17,7 @@ import {
   type OwnerCustomerDetailDto,
   type OwnerCustomerDto,
   type OwnerMessInput,
+  PRINT_FILE,
   type PlaceMessOrderInput,
   RIDER_STALE_SECONDS,
   type ReplyTimeDto,
@@ -40,6 +41,10 @@ import {
   normaliseMobile,
   offerLive,
   offerProblem,
+  printCopyPrice,
+  printJobText,
+  shopSchedule,
+  takesOrders,
   tiffinEnds,
 } from '@ss/contracts';
 import type {
@@ -55,8 +60,8 @@ import type {
   TiffinMarkRepository,
 } from '../domain/campus-ports';
 import type { Principal } from '../domain/entities';
-import type { Clock, FeatureRepository, UploadStore } from '../domain/ports';
-import { MESS_FEATURE, toDto as messDto } from './campus-service';
+import type { Clock, FeatureRepository, ObjectStore, UploadStore } from '../domain/ports';
+import { featureFor, toDto as messDto } from './campus-service';
 import { fail } from './errors';
 import type { FeeService } from './fee-service';
 import {
@@ -97,6 +102,20 @@ const DAY_MS = 24 * 3600 * 1000;
 
 /** Where an item photo is stored: its own folder per restaurant, away from the notes. */
 export const photoKey = (slug: string, file: string) => `mess-photos/${slug}/${file}`;
+
+/** Files sent to a printing shop: their own folder per shop, never public. */
+export const printKey = (slug: string, file: string) => `print-files/${slug}/${file}`;
+const PRINT_NAME = /^[a-f0-9]{24}\.(pdf|jpg|png)$/;
+
+/** Pages in a PDF, read from its page objects (0 when they're packed where this can't see). */
+export function pdfPages(b: Uint8Array): number {
+  let text = '';
+  for (let i = 0; i < b.length; i += 65_536) text += String.fromCharCode(...b.subarray(i, i + 65_536));
+  const objects = text.match(/\/Type\s*\/Page(?![a-zA-Z])/g)?.length ?? 0;
+  if (objects) return objects;
+  const counts = [...text.matchAll(/\/Type\s*\/Pages[^>]*?\/Count\s+(\d+)/g)].map((m) => Number(m[1]));
+  return counts.length ? Math.max(...counts) : 0;
+}
 
 /** What the first bytes say the file really is (the name and the browser's word are not trusted). */
 export function imageKind(b: Uint8Array): { ext: 'jpg' | 'png' | 'webp'; type: string } | null {
@@ -235,6 +254,8 @@ export interface OrderExtras {
   fees?: FeeService;
   /** Live delivery tracking: where whoever is delivering is, while they share it. */
   riders?: RiderLocationRepository;
+  /** Lists stored print files, so old ones can be deleted (the same bucket as uploads). */
+  printFiles?: Pick<ObjectStore, 'list'>;
 }
 
 /** Orders from students to restaurants for day scholars, and the owner's side of them. */
@@ -314,13 +335,15 @@ export class OrderService {
   async owned(p: Principal, admin: boolean): Promise<OwnedMessDto[]> {
     const slugs = new Set(await this.ownedSlugs(p.email));
     const mine = (await this.messes.list()).filter(
-      (m) => m.kind === 'restaurant' && (admin || slugs.has(m.slug)),
+      (m) => takesOrders(m.kind) && (admin || slugs.has(m.slug)),
     );
     const since = new Date(this.clock.now().getTime() - DAY_MS);
     return Promise.all(
       mine.map(async (m) => ({
         slug: m.slug,
         name: m.name,
+        kind: m.kind,
+        shopType: m.kind === 'shop' ? m.shopType || 'general' : '',
         ordersOpen: m.ordersOpen,
         topic: this.events ? await this.events.messTopic(m.slug) : '',
         // Admins see every restaurant: only count unread for the ones they actually run.
@@ -335,7 +358,7 @@ export class OrderService {
   /** The restaurant, if this person runs it (admins: any restaurant). */
   async ownedMess(p: Principal, admin: boolean, slug: string): Promise<MessRecord> {
     const mess = await this.messes.find(slug);
-    if (!mess || mess.kind !== 'restaurant') throw fail.notFound('That restaurant');
+    if (!mess || !takesOrders(mess.kind)) throw fail.notFound('That restaurant');
     if (!admin && !mess.ownerEmails.includes(normaliseEmail(p.email))) throw fail.forbidden();
     return mess;
   }
@@ -362,7 +385,9 @@ export class OrderService {
     const codes = (input.offers ?? []).filter((o) => o.kind === 'code').map((o) => o.code);
     if (new Set(codes).size !== codes.length) throw fail.badRequest('Two offers use the same code.');
     const { updatedAt: _u, ...rest } = current;
-    const saved = await this.messes.save({ ...rest, ...input, source: 'owner' });
+    // A shop keeps no meals or weekly menu: its one "meal" follows its opening hours.
+    const schedule = current.kind === 'shop' ? shopSchedule(input.opens ?? '', input.closes ?? '') : {};
+    const saved = await this.messes.save({ ...rest, ...input, ...schedule, source: 'owner' });
     const dto = messDto(saved);
     return admin ? dto : { ...dto, ownerEmails: [] };
   }
@@ -389,6 +414,69 @@ export class OrderService {
     const photo = `${id}.${kind.ext}`;
     await this.photos.save(photoKey(slug, photo), bytes, kind.type);
     return { photo };
+  }
+
+  /**
+   * A file a student sends to a printing shop (PDF, JPEG or PNG), before placing the order. Kept
+   * under a random name in the shop's private folder; returns that name and the pages counted.
+   */
+  async printUpload(
+    p: Principal,
+    admin: boolean,
+    slug: string,
+    bytes: Uint8Array,
+  ): Promise<{ file: string; pages: number }> {
+    const mess = await this.messes.find(slug);
+    if (!mess || mess.kind !== 'shop' || mess.shopType !== 'printing' || (!mess.published && !admin))
+      throw fail.notFound('That print shop');
+    if (!admin && (await this.features.find(featureFor(mess.kind)))?.status !== 'live')
+      throw fail.notFound('Campus shops');
+    if (!this.photos) throw fail.badRequest('File uploads are not set up on this server.');
+    if (!p.userId) throw fail.unauthenticated();
+    if (bytes.byteLength > PRINT_FILE.maxBytes)
+      throw fail.badRequest('That file is too big. Use one under 15 MB.');
+    const isPdf = bytes.length > 4 && String.fromCharCode(...bytes.subarray(0, 5)) === '%PDF-';
+    const image = isPdf ? null : imageKind(bytes);
+    if (!isPdf && (!image || image.ext === 'webp')) throw fail.badRequest('Send a PDF, JPEG or PNG file.');
+    const pages = isPdf ? pdfPages(bytes) : 1;
+    if (pages > PRINT_FILE.maxPages)
+      throw fail.badRequest(`That file has more than ${PRINT_FILE.maxPages} pages.`);
+    // The name starts with the upload time (seconds, 8 hex), so old files can be found and deleted.
+    const stamp = Math.floor(this.clock.now().getTime() / 1000)
+      .toString(16)
+      .padStart(8, '0')
+      .slice(-8);
+    const rand = Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) =>
+      b.toString(16).padStart(2, '0'),
+    ).join('');
+    const file = `${stamp}${rand}.${isPdf ? 'pdf' : image!.ext}`;
+    await this.photos.save(printKey(slug, file), bytes, isPdf ? 'application/pdf' : image!.type);
+    return { file, pages };
+  }
+
+  /** The daily run: print files older than PRINT_FILE.keepDays are deleted (students' private papers). */
+  async prunePrintFiles(): Promise<number> {
+    if (!this.extras.printFiles || !this.photos) return 0;
+    const cutoff = this.clock.now().getTime() / 1000 - PRINT_FILE.keepDays * 86_400;
+    const old = (await this.extras.printFiles.list('print-files/')).filter((o) => {
+      const name = o.key.split('/').pop() ?? '';
+      return PRINT_NAME.test(name) && Number.parseInt(name.slice(0, 8), 16) < cutoff;
+    });
+    for (const o of old) await this.photos.delete(o.key).catch(() => {});
+    return old.length;
+  }
+
+  /** A print file: for the shop's owners, admins, and the student whose order it's on. */
+  async printFile(p: Principal, admin: boolean, slug: string, file: string) {
+    if (!this.photos || !/^[a-z0-9-]{1,60}$/.test(slug) || !PRINT_NAME.test(file)) return null;
+    const mess = await this.messes.find(slug);
+    if (!mess) return null;
+    const owner = admin || mess.ownerEmails.includes(normaliseEmail(p.email));
+    if (!owner) {
+      const mine = await this.orders.listForUser(p.userId, 100);
+      if (!mine.some((o) => o.messSlug === slug && o.lines.some((l) => l.file === file))) return null;
+    }
+    return this.photos.get(printKey(slug, file));
   }
 
   /** A stored item photo, for the public menu (null when there's no such photo). */
@@ -555,6 +643,8 @@ export class OrderService {
     return {
       slug: saved.slug,
       name: saved.name,
+      kind: saved.kind,
+      shopType: saved.kind === 'shop' ? saved.shopType || 'general' : '',
       ordersOpen: saved.ordersOpen,
       topic: this.events ? await this.events.messTopic(saved.slug) : '',
       unread: 0,
@@ -617,7 +707,7 @@ export class OrderService {
   ) {
     if (!this.extras.views || admin) return;
     const mess = await this.messes.find(slug);
-    if (!mess || mess.kind !== 'restaurant' || !mess.published) return;
+    if (!mess || !takesOrders(mess.kind) || !mess.published) return;
     if (who && mess.ownerEmails.includes(normaliseEmail(who.email))) return;
     const day = campusClock(this.clock.now()).date;
     await this.extras.views.hit(slug, day, who ? `u:${who.userId}` : `a:${ipHash}`, who?.userId ?? null);
@@ -1460,11 +1550,11 @@ export class OrderService {
   // ── Students ──
 
   async place(p: Principal, admin: boolean, slug: string, input: PlaceMessOrderInput, ipHash: string) {
-    if (!admin && (await this.features.find(MESS_FEATURE))?.status !== 'live')
-      throw fail.notFound('The mess menu');
     const mess = await this.messes.find(slug);
-    if (!mess || mess.kind !== 'restaurant' || (!mess.published && !admin))
+    if (!mess || !takesOrders(mess.kind) || (!mess.published && !admin))
       throw fail.notFound('That restaurant');
+    if (!admin && (await this.features.find(featureFor(mess.kind)))?.status !== 'live')
+      throw fail.notFound(mess.kind === 'shop' ? 'Campus shops' : 'The mess menu');
     if (!mess.ordersOpen)
       throw fail.badRequest(`${mess.name} isn't taking orders on the site right now. Call them instead.`);
     if (input.mode === 'delivery' && input.address.length < 3)
@@ -1517,7 +1607,8 @@ export class OrderService {
     const today = campusClock(this.clock.now()).date;
     const offers = (mess.offers ?? []).filter((o) => offerLive(o, today));
     // A combo comes in as "combo:<offer id>": its price and contents are the owner's, never the browser's.
-    const priced = input.lines.map((l) => {
+    type PricedLine = { combo: boolean; line: MessOrderRecord['lines'][number] };
+    const priced: PricedLine[] = input.lines.map((l): PricedLine => {
       if (l.name.startsWith(COMBO_PREFIX)) {
         const combo = offers.find((o) => o.kind === 'combo' && `${COMBO_PREFIX}${o.id}` === l.name);
         if (!combo) throw fail.badRequest("That combo isn't on offer any more.");
@@ -1534,6 +1625,33 @@ export class OrderService {
       if (item.available === false) throw fail.badRequest(`"${item.name}" is sold out right now.`);
       return { combo: false, line: { name: l.name, qty: l.qty, price: item.price, detail: l.detail } };
     });
+    // Print jobs: priced from the shop's own rates, pages counted again from the stored file.
+    if (input.print.length && (mess.kind !== 'shop' || mess.shopType !== 'printing'))
+      throw fail.badRequest(`${mess.name} doesn't take print orders.`);
+    for (const job of input.print) {
+      const stored = this.photos ? await this.photos.get(printKey(slug, job.file)) : null;
+      if (!stored) throw fail.badRequest(`"${job.fileName}" didn't upload. Add it again.`);
+      let pages = job.pages;
+      if (job.file.endsWith('.pdf')) {
+        const counted = pdfPages(new Uint8Array(await new Response(stored.body as BodyInit).arrayBuffer()));
+        if (counted) pages = counted;
+      } else pages = 1;
+      if (job.colour && !mess.printRates.colour)
+        throw fail.badRequest(`${mess.name} doesn't print in colour.`);
+      if (job.binding && !mess.printRates.binding) throw fail.badRequest(`${mess.name} doesn't do binding.`);
+      const settings = { ...job, pages };
+      priced.push({
+        combo: false,
+        line: {
+          name: `Print: ${job.fileName}`.slice(0, 80),
+          qty: job.copies,
+          price: printCopyPrice(mess.printRates, settings),
+          detail: printJobText(settings),
+          file: job.file,
+          fileName: job.fileName,
+        },
+      });
+    }
     const lines = priced.map((x) => x.line);
     // One discount: the typed code if it works, else the best automatic deal. Combos and tiffin
     // plans are priced already, so the discount is on the rest.

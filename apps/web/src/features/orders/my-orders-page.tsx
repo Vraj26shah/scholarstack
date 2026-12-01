@@ -3,13 +3,14 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, friendly } from '../../lib/api';
-import { useFoodLive } from '../../lib/food-live';
+import { useFeatureLive, useFoodLive } from '../../lib/food-live';
 import { useLeaveWhenHidden, useWatchingOrders } from '../../lib/presence';
 import { Page } from '../../shared/ui/chrome';
 import { ErrorState, Skeleton } from '../../shared/ui/feedback';
 import { useLive, usePushWhileOpen } from '../chat/live';
 import { ChatButton, OrderChat } from '../chat/order-chat';
 import { rupees } from '../restaurant/shared';
+import { RateOrder } from '../reviews/rate-order';
 import { PayFirstBox, orderStatusText } from './pay-first';
 import { StudentHandover, TiffinMeals } from './student-handover';
 
@@ -51,6 +52,7 @@ export function MyOrdersPage() {
   useLeaveWhenHidden(['orders']);
   const unread = q.data?.reduce((n, o) => n + o.unread, 0) ?? 0;
   const food = useFoodLive();
+  const shops = useFeatureLive('shops');
   useEffect(() => {
     document.title = unread ? `(${unread}) My orders · Scholars Stack` : 'My orders · Scholars Stack';
   }, [unread]);
@@ -63,13 +65,21 @@ export function MyOrdersPage() {
             My orders
           </h1>
           <p className="m-0 text-[15px] text-ink2">
-            Your restaurant orders and your chats with each restaurant.{' '}
-            <Link to="/tools/mess-menu" className="text-ink underline underline-offset-2">
-              Order food
-            </Link>
+            Your orders from restaurants and shops, your chats with them, and ratings.{' '}
+            {food && (
+              <Link to="/tools/mess-menu" className="text-ink underline underline-offset-2">
+                Order food
+              </Link>
+            )}
+            {food && shops && ' · '}
+            {shops && (
+              <Link to="/tools/shops" className="text-ink underline underline-offset-2">
+                Campus shops
+              </Link>
+            )}
           </p>
         </header>
-        {!food ? (
+        {!food && !shops ? (
           <p className="m-0 text-[16px] text-ink">
             Food ordering isn't open yet. It will appear here as soon as restaurants are set up.
           </p>
@@ -135,6 +145,7 @@ export function MyOrdersPage() {
                   <div className="basis-full empty:hidden flex flex-col gap-2">
                     <StudentHandover order={o} />
                     {o.tiffin && o.status === 'done' && <TiffinMeals order={o} />}
+                    {o.status === 'done' && (o.canReview || o.review) && <RateOrder order={o} />}
                   </div>
                   <ChatButton
                     unread={o.unread}

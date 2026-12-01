@@ -1,19 +1,21 @@
 import { DAY_KEYS, MEAL_KEYS, type MealKey, campusClock, weekIndex } from '@ss/contracts';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { api } from '../../../lib/api';
 import { ErrorState, Skeleton } from '../../../shared/ui/feedback';
 import { MealReminderSwitch, MealReminders } from '../../reminders/meal-reminders';
 import { useLocalReminders } from '../../reminders/settings-store';
+import { placeLink } from '../../restaurant/shared';
+import { PlaceReviews } from '../../reviews/place-reviews';
 import { useToolState } from '../core/storage';
 import { ToolHeader } from '../core/ui';
 import { MealNow } from './components/meal-now';
 import { DayStrip, MenuDay, weekDates } from './components/menu-day';
-import { MessAbout } from './components/mess-about';
 import { MessGrid } from './components/mess-grid';
 import { MessPicker } from './components/mess-picker';
 import { OrderPanel } from './components/order-panel';
+import { PlaceHero, PlaceTabs } from './components/place-hero';
 import { ReportForm } from './components/report-form';
 
 /** The campus clock, ticking each minute so "Serving now" and "In 20 min" stay true. */
@@ -69,7 +71,10 @@ export default function MessTool() {
     }
   }, [linked, setChoice]);
 
-  const list = useQuery({ queryKey: ['messes'], queryFn: api.messes, staleTime: 5 * 60_000 });
+  const all = useQuery({ queryKey: ['messes'], queryFn: api.messes, staleTime: 5 * 60_000 });
+  // Shops live under Campus shops; this page is hostel messes and restaurants.
+  const list = { ...all, data: all.data?.filter((m) => m.kind !== 'shop') };
+  const shopLink = all.data?.find((m) => m.slug === choice && m.kind === 'shop');
   const slug = choice && list.data?.some((m) => m.slug === choice) ? choice : null;
   const mess = useQuery({
     queryKey: ['mess', slug],
@@ -119,6 +124,23 @@ export default function MessTool() {
   }, [viewed, clock.date]);
   const remindersFor = list.data?.find((x) => x.slug === reminders.mess.slug)?.name;
   const week = m ? weekIndex(m.cycleStart, clock.date, m.weeks.length) : 0;
+
+  // A restaurant's page in three parts: ordering, the week's menu, and reviews. Coming back from
+  // sign-in (#order-slip) or a reminder (?meal=) opens the part it was about.
+  const restaurant = m?.kind === 'restaurant';
+  const canOrder = !!m && m.ordersOpen && m.order.some((s) => s.items.length > 0);
+  const tabParam = params.get('tab');
+  const section: 'order' | 'menu' | 'reviews' =
+    tabParam === 'order' || tabParam === 'menu' || tabParam === 'reviews'
+      ? tabParam
+      : hash.startsWith('#order') || (canOrder && !focus)
+        ? 'order'
+        : 'menu';
+  const setSection = (t: 'order' | 'menu' | 'reviews') =>
+    setParams((p) => ({ ...Object.fromEntries(p), tab: t }), { replace: true });
+  const showMenu = !restaurant || section === 'menu';
+
+  if (shopLink) return <Navigate to={placeLink(shopLink)} replace />;
 
   return (
     <div className="flex flex-col gap-6">
@@ -174,73 +196,100 @@ export default function MessTool() {
 
       {m && (
         <>
-          <MessAbout
+          <PlaceHero
             mess={m}
+            nowMinutes={clock.minutes}
             onReport={openReport}
+            onOrder={restaurant ? () => setSection('order') : undefined}
             picker={<MessPicker compact messes={list.data ?? []} value={slug} onChange={pick} />}
             aside={<MealReminderSwitch mess={m} />}
           />
 
-          <MealNow
-            mess={m}
-            date={clock.date}
-            tomorrow={tomorrow}
-            dayIndex={clock.day}
-            nowMinutes={clock.minutes}
-            favourites={favourites}
-          />
-
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-[14px] text-ink2 print:hidden">
-            <div role="tablist" aria-label="View" className="inline-flex rounded-full border border-line p-1">
-              {(['week', 'day'] as const).map((v) => (
-                <button
-                  key={v}
-                  type="button"
-                  role="tab"
-                  aria-selected={view === v}
-                  onClick={() => setView(v)}
-                  className={`h-8 rounded-full px-4 text-[13px] font-semibold ${view === v ? 'bg-ink text-bg' : 'text-ink2'}`}
-                >
-                  {v === 'week' ? 'Week' : 'Day'}
-                </button>
-              ))}
-            </div>
-            {m.weeks.length > 1 && (
-              <span>
-                <strong className="text-ink">{m.weeks[week]?.label || `Week ${week + 1}`}</strong> of{' '}
-                {m.weeks.length}
-              </span>
-            )}
-            {favourites.length > 0 && <span className="text-[13px]">⭐ your favourite</span>}
-          </div>
-
-          {view === 'week' ? (
-            <MessGrid
-              mess={m}
-              dates={dates}
-              today={clock.date}
-              nowMinutes={clock.minutes}
-              favourites={favourites}
+          {restaurant && (
+            <PlaceTabs
+              value={section}
+              onChange={setSection}
+              tabs={[
+                ['order', m.ordersOpen ? 'Order' : 'Menu & prices'],
+                ['menu', "This week's menu"],
+                ['reviews', m.rating ? `Reviews · ★ ${m.rating.average.toFixed(1)}` : 'Reviews'],
+              ]}
             />
-          ) : (
-            <div className="flex flex-col gap-4">
-              <DayStrip dates={dates} today={clock.date} value={date} onChange={setDate} />
-              <MenuDay
-                mess={m}
-                date={date}
-                isToday={date === clock.date}
-                nowMinutes={clock.minutes}
-                focus={date === clock.date ? focus : null}
-                favourites={favourites}
-              />
-            </div>
           )}
 
-          {m.kind === 'restaurant' && (
+          {restaurant && section === 'order' && (
             <OrderPanel mess={m} today={clock.date} tomorrow={tomorrow} nowMinutes={clock.minutes} />
           )}
+          {restaurant && section === 'reviews' && (
+            <section aria-label="Reviews" className="flex flex-col gap-4">
+              <PlaceReviews slug={m.slug} name={m.name} />
+            </section>
+          )}
 
-          <MealReminders mess={m} otherName={remindersFor} />
+          {showMenu && (
+            <>
+              <MealNow
+                mess={m}
+                date={clock.date}
+                tomorrow={tomorrow}
+                dayIndex={clock.day}
+                nowMinutes={clock.minutes}
+                favourites={favourites}
+              />
+
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-[14px] text-ink2 print:hidden">
+                <div
+                  role="tablist"
+                  aria-label="View"
+                  className="inline-flex rounded-full border border-line p-1"
+                >
+                  {(['week', 'day'] as const).map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      role="tab"
+                      aria-selected={view === v}
+                      onClick={() => setView(v)}
+                      className={`h-8 rounded-full px-4 text-[13px] font-semibold ${view === v ? 'bg-ink text-bg' : 'text-ink2'}`}
+                    >
+                      {v === 'week' ? 'Week' : 'Day'}
+                    </button>
+                  ))}
+                </div>
+                {m.weeks.length > 1 && (
+                  <span>
+                    <strong className="text-ink">{m.weeks[week]?.label || `Week ${week + 1}`}</strong> of{' '}
+                    {m.weeks.length}
+                  </span>
+                )}
+                {favourites.length > 0 && <span className="text-[13px]">⭐ your favourite</span>}
+              </div>
+
+              {view === 'week' ? (
+                <MessGrid
+                  mess={m}
+                  dates={dates}
+                  today={clock.date}
+                  nowMinutes={clock.minutes}
+                  favourites={favourites}
+                />
+              ) : (
+                <div className="flex flex-col gap-4">
+                  <DayStrip dates={dates} today={clock.date} value={date} onChange={setDate} />
+                  <MenuDay
+                    mess={m}
+                    date={date}
+                    isToday={date === clock.date}
+                    nowMinutes={clock.minutes}
+                    focus={date === clock.date ? focus : null}
+                    favourites={favourites}
+                  />
+                </div>
+              )}
+
+              <MealReminders mess={m} otherName={remindersFor} />
+            </>
+          )}
 
           <section id="mess-report" aria-label="Tell us about a change" className="scroll-mt-24">
             {reporting ? (

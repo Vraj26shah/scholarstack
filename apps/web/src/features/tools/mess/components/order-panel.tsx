@@ -4,6 +4,7 @@ import {
   type MessOrderDto,
   OPEN_MESS_ORDER,
   ORDER_TIMERS,
+  type PrintJob,
   TIFFIN_DAYS,
   TIFFIN_PLANS,
   TIFFIN_PLAN_TEXT,
@@ -14,6 +15,9 @@ import {
   formatMobile,
   isTiffinItem,
   normaliseMobile,
+  placeWord,
+  printCopyPrice,
+  printJobText,
   tiffinEnds,
   toMinutes,
 } from '@ss/contracts';
@@ -35,9 +39,11 @@ import { useLive } from '../../../chat/live';
 import { ChatButton, OrderChat } from '../../../chat/order-chat';
 import { PayFirstBox, StandingNote, orderStatusText, useOrderStanding } from '../../../orders/pay-first';
 import { StudentHandover, TiffinMeals } from '../../../orders/student-handover';
-import { rupees } from '../../../restaurant/shared';
+import { placeLink, rupees } from '../../../restaurant/shared';
+import { RateOrder } from '../../../reviews/rate-order';
 import { useToolState } from '../../core/storage';
 import { field } from '../../core/ui';
+import { PrintJobForm } from '../../shops/print-job-form';
 import { CartBar } from './cart-bar';
 import { mealState } from './mess-grid';
 import { PhoneCheck, usePhoneStatus } from './phone-check';
@@ -341,10 +347,11 @@ function Tracker({
       )}
       <PayFirstBox order={order} />
       <StudentHandover order={order} />
+      {order.status === 'done' && <RateOrder order={order} place={placeWord(mess.kind)} />}
       <ul className="m-0 p-0 list-none text-[14px] leading-relaxed text-ink2">
         {order.lines.map((l) => (
           <li key={`${l.name}${l.detail}`}>
-            {l.qty} × {l.detail ? l.detail.split(':')[0] : l.name}
+            {l.qty} × {l.file ? `${l.name} (${l.detail})` : l.detail ? l.detail.split(':')[0] : l.name}
           </li>
         ))}
         <li>
@@ -353,7 +360,7 @@ function Tracker({
       </ul>
 
       <div className="flex flex-wrap gap-2">
-        <ChatButton unread={order.unread} onClick={onChat} label="Chat with restaurant" />
+        <ChatButton unread={order.unread} onClick={onChat} label={`Chat with ${placeWord(mess.kind)}`} />
         {tel && (
           <a
             href={`tel:${tel}`}
@@ -403,7 +410,9 @@ function MenuOnly({ mess }: { mess: MessDto }) {
           Ordering
         </h2>
         <p className="m-0 text-[15px] text-ink2">
-          {mess.name} shares its weekly menu here but doesn't take orders on the site. Call them to order
+          {mess.name}{' '}
+          {mess.kind === 'shop' ? "doesn't list its items here yet" : 'shares its weekly menu here'} and
+          doesn't take orders on the site. Call them to order
           {mess.orderNote ? ` · ${mess.orderNote}` : ''}.
         </p>
       </div>
@@ -468,6 +477,11 @@ export function OrderPanel({
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [chatOpen, setChatOpen] = useState(false);
+  /** Print jobs added from the print form (printing shops), until the order is placed. */
+  const [prints, setPrints] = useState<PrintJob[]>([]);
+  const printing = mess.kind === 'shop' && mess.shopType === 'printing';
+  const word = placeWord(mess.kind);
+  const thing = mess.kind === 'shop' ? 'item' : 'dish';
   const isPhone = useIsPhone();
   // Phones: the cart is a screen of its own with its own address (#order-slip), so the phone's
   // Back (browser, or the app's Back key) goes back to the menu instead of leaving the page.
@@ -645,7 +659,8 @@ export function OrderPanel({
   }, [sections]);
 
   const lines = all.filter((i) => cart[i.key] && i.available).map((i) => ({ ...i, qty: cart[i.key]! }));
-  const total = lines.reduce((n, l) => n + l.qty * l.price, 0);
+  const printTotal = prints.reduce((n, j) => n + j.copies * printCopyPrice(mess.printRates, j), 0);
+  const total = lines.reduce((n, l) => n + l.qty * l.price, 0) + printTotal;
   const comboTotal = lines
     .filter((l) => l.name.startsWith(COMBO_PREFIX))
     .reduce((n, l) => n + l.qty * l.price, 0);
@@ -654,7 +669,7 @@ export function OrderPanel({
   const firstOrder = !(mine.data ?? []).some(
     (o) => o.messSlug === mess.slug && !['cancelled', 'rejected'].includes(o.status),
   );
-  const dishTotal = lines.some((l) => l.tiffin) ? 0 : total - comboTotal;
+  const dishTotal = lines.some((l) => l.tiffin) ? 0 : total - comboTotal - printTotal;
   const withCode = bestDiscount(liveOffers, dishTotal, { date: today, code: promo, firstOrder });
   // A code that doesn't work here is shown as such, and the best automatic deal still applies.
   const deal = withCode.codeProblem
@@ -664,7 +679,7 @@ export function OrderPanel({
   const discount = deal.saving;
   const payable = Math.max(0, total - discount);
   const hasCodes = liveOffers.some((o) => o.kind === 'code');
-  const count = lines.reduce((n, l) => n + l.qty, 0);
+  const count = lines.reduce((n, l) => n + l.qty, 0) + prints.length;
   const byKey = useMemo(() => new Map(all.map((i) => [i.key, i])), [all]);
   const setQty = (key: string, qty: number) =>
     setCart((c) => {
@@ -695,28 +710,29 @@ export function OrderPanel({
   const set = (p: Partial<Details>) => setDetails((d) => ({ ...details, ...d, ...p }));
   const photo = (i: Item) => api.messPhotoUrl(mess.slug, i.photo);
 
-  const hasCard = all.length > 0;
+  const hasCard = all.length > 0 || printing;
   const taking = mess.ordersOpen && hasCard;
   const tel = telOf(mess.phone);
   const phone = otp ? (phoneStatus.data?.phone ?? null) : normaliseMobile(details.phone);
   const hint = mobileHint(details.phone);
-  const problem = !lines.length
-    ? 'Add something first.'
-    : tiffinLine && (startsOn < todayIso || startsOn > lastStart)
-      ? 'Pick a first day for the tiffin within the next two weeks.'
-      : details.mode === 'delivery' && details.address.trim().length < 3
-        ? 'Add where to deliver it.'
-        : details.name.trim().length < 2
-          ? 'Add your name.'
-          : !phone
-            ? otp
-              ? phoneStatus.data?.whatsapp
-                ? 'Verify your number with WhatsApp first: one tap, free. Your order goes through after that.'
-                : 'Verify your mobile number with the code we text you.'
-              : 'Add a 10-digit mobile number.'
-            : !otp && !confirmed
-              ? 'Tick to confirm your number.'
-              : null;
+  const problem =
+    !lines.length && !prints.length
+      ? 'Add something first.'
+      : tiffinLine && (startsOn < todayIso || startsOn > lastStart)
+        ? 'Pick a first day for the tiffin within the next two weeks.'
+        : details.mode === 'delivery' && details.address.trim().length < 3
+          ? 'Add where to deliver it.'
+          : details.name.trim().length < 2
+            ? 'Add your name.'
+            : !phone
+              ? otp
+                ? phoneStatus.data?.whatsapp
+                  ? 'Verify your number with WhatsApp first: one tap, free. Your order goes through after that.'
+                  : 'Verify your mobile number with the code we text you.'
+                : 'Add a 10-digit mobile number.'
+              : !otp && !confirmed
+                ? 'Tick to confirm your number.'
+                : null;
   const needsPhone =
     otp && !phone && problem !== null && !problem.startsWith('Add') && !problem.startsWith('Pick');
   // A student pressed Confirm and was told something's missing: counted as stuck on a form.
@@ -739,6 +755,7 @@ export function OrderPanel({
         note: details.note.trim(),
         phoneConfirmed: true,
         promoCode: sendCode,
+        print: prints,
         ...(tiffinLine ? { tiffin: { plan, startsOn } } : {}),
       }),
     onError: () => void qc.invalidateQueries({ queryKey: ['my-phone'] }),
@@ -746,6 +763,7 @@ export function OrderPanel({
       if (!otp && phone) set({ confirmedPhone: phone });
       track('mess_order_placed', { items: count, total: o.total });
       setCart({});
+      setPrints([]);
       setTried(false);
       setDismissed(null);
       qc.setQueryData<MessOrderDto[]>(['my-mess-orders'], (old) => [o, ...(old ?? [])]);
@@ -806,18 +824,12 @@ export function OrderPanel({
   const readOnly = !taking;
 
   return (
-    <section
-      id="order"
-      aria-labelledby="order-h"
-      className="scroll-mt-24 flex flex-col gap-6 border-t-2 border-ink pt-6"
-    >
+    <section id="order" aria-labelledby="order-h" className="scroll-mt-24 flex flex-col gap-6">
       <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div className="flex flex-col gap-1.5">
-          <h2
-            id="order-h"
-            className="m-0 font-display text-[clamp(28px,4vw,38px)] leading-none font-extrabold tracking-[-0.03em] text-ink"
-          >
-            {taking ? 'Order' : 'Menu & prices'}
+          {/* The page's tab already says "Order": the heading is for screen readers. */}
+          <h2 id="order-h" className="sr-only">
+            {taking ? 'Order' : mess.kind === 'shop' ? 'Items & prices' : 'Menu & prices'}
           </h2>
           <p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-[15px] text-ink2">
             {taking ? (
@@ -831,7 +843,7 @@ export function OrderPanel({
             )}
             {[
               mess.orderNote,
-              taking ? 'Pay when it arrives' : '',
+              taking ? (mess.kind === 'shop' ? 'Pay when you collect' : 'Pay when it arrives') : '',
               taking && reply.data?.minutes ? `Usually replies in ${reply.data.minutes} min` : '',
             ]
               .filter(Boolean)
@@ -920,6 +932,16 @@ export function OrderPanel({
         </nav>
 
         <div className="flex flex-col min-w-0">
+          {printing && taking && (
+            <div className="pb-4">
+              <PrintJobForm
+                slug={mess.slug}
+                rates={mess.printRates}
+                next={`${placeLink(mess)}#order-slip`}
+                onAdd={(job) => setPrints((p) => [...p, job].slice(0, 5))}
+              />
+            </div>
+          )}
           {/* Search, and the categories as chips on phones */}
           <div className="sticky top-0 z-20 -mx-4 px-4 sm:mx-0 sm:px-0 pt-1 pb-3 bg-bg/95 backdrop-blur flex flex-col gap-2.5">
             <label className="relative block">
@@ -930,7 +952,7 @@ export function OrderPanel({
               <input
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder={`Search ${all.length} dishes`}
+                placeholder={`Search ${all.length} ${mess.kind === 'shop' ? 'items' : 'dishes'}`}
                 className={`${field} h-11 pl-10`}
               />
             </label>
@@ -988,7 +1010,7 @@ export function OrderPanel({
             </section>
           ))}
           {q && !shown.length && (
-            <p className="m-0 py-8 text-[15px] text-ink2">Nothing called “{query.trim()}” on the menu.</p>
+            <p className="m-0 py-8 text-[15px] text-ink2">Nothing called “{query.trim()}” here.</p>
           )}
         </div>
 
@@ -1040,8 +1062,29 @@ export function OrderPanel({
                     <p className="m-0 font-display text-[19px] font-bold text-ink">{mess.name}</p>
                     <p className="m-0 text-[12.5px] text-ink2">{slipTime()}</p>
                   </div>
-                  {lines.length ? (
+                  {lines.length || prints.length ? (
                     <ul className="m-0 p-0 list-none flex flex-col gap-2 text-[14px] tabular-nums">
+                      {prints.map((j, i) => (
+                        <li key={`${j.file}${i}`} className="flex items-center justify-between gap-3">
+                          <span className="min-w-0 flex-1 text-ink">
+                            <span className="block truncate">🖨️ {j.fileName}</span>
+                            <span className="block text-[12.5px] text-ink2">
+                              {printJobText(j)} · {j.copies} cop{j.copies === 1 ? 'y' : 'ies'}
+                            </span>
+                          </span>
+                          <button
+                            type="button"
+                            aria-label={`Remove ${j.fileName}`}
+                            onClick={() => setPrints((p) => p.filter((_, k) => k !== i))}
+                            className="grid place-items-center w-9 h-9 rounded-lg border-0 bg-transparent text-ink2 hover:text-blush-text cursor-pointer"
+                          >
+                            ×
+                          </button>
+                          <span className="shrink-0 w-[64px] text-right font-semibold text-ink">
+                            {rupees(j.copies * printCopyPrice(mess.printRates, j))}
+                          </span>
+                        </li>
+                      ))}
                       {lines.map((l) => (
                         <li key={l.key} className="flex items-center justify-between gap-3">
                           <span className="min-w-0 flex-1 text-ink">
@@ -1139,7 +1182,11 @@ export function OrderPanel({
                       )}
                     </ul>
                   ) : (
-                    <p className="m-0 text-[14px] text-ink2">Tap Add on a dish to start your order.</p>
+                    <p className="m-0 text-[14px] text-ink2">
+                      {printing
+                        ? 'Add a file to print, or tap Add on an item.'
+                        : `Tap Add on a ${thing} to start your order.`}
+                    </p>
                   )}
 
                   {tiffinLine && (
@@ -1190,15 +1237,15 @@ export function OrderPanel({
                           setCartOpen(false);
                           askToSignIn({
                             title: 'Sign in to place your order',
-                            body: 'Your order slip stays just as it is. Sign in with your college email and you come straight back to it, so the restaurant knows the order is real.',
-                            next: `/tools/mess-menu?mess=${encodeURIComponent(mess.slug)}#order-slip`,
+                            body: `Your order slip stays just as it is. Sign in with your college email and you come straight back to it, so the ${word} knows the order is real.`,
+                            next: `${placeLink(mess)}#order-slip`,
                           });
                         }}
                       >
-                        {count ? `Place order · ${rupees(payable)}` : 'Add a dish to order'}
+                        {count ? `Place order · ${rupees(payable)}` : `Add a ${thing} to order`}
                       </Button>
                       <p className="m-0 text-[12.5px] leading-relaxed text-ink2">
-                        Ordering needs you signed in, so you can track it and chat with the restaurant here.
+                        Ordering needs you signed in, so you can track it and chat with the {word} here.
                       </p>
                     </div>
                   ) : (
@@ -1277,7 +1324,7 @@ export function OrderPanel({
                       ) : (
                         <>
                           <label className="flex flex-col gap-1 text-[13px] font-semibold text-ink2">
-                            Mobile number (for the restaurant to reach you)
+                            Mobile number (for the {word} to reach you)
                             <span className="flex items-center gap-2">
                               <span className="text-[15px] font-semibold text-ink">+91</span>
                               <input
@@ -1314,7 +1361,7 @@ export function OrderPanel({
                               />
                               <span>
                                 <strong className="tabular-nums">{formatMobile(phone)}</strong> is my number,
-                                and the restaurant may call it about this order.
+                                and the {word} may call it about this order.
                               </span>
                             </label>
                           )}
@@ -1327,7 +1374,13 @@ export function OrderPanel({
                           value={details.note}
                           maxLength={160}
                           onChange={(e) => set({ note: e.target.value })}
-                          placeholder="Less spicy, no onion…"
+                          placeholder={
+                            printing
+                              ? 'Print pages 1–10 only, staple it…'
+                              : mess.kind === 'shop'
+                                ? 'Anything to add…'
+                                : 'Less spicy, no onion…'
+                          }
                         />
                       </label>
                       <StandingNote standing={standing.data} />
@@ -1350,8 +1403,8 @@ export function OrderPanel({
                         </p>
                       )}
                       <p className="m-0 text-[12.5px] leading-relaxed text-ink2">
-                        It goes straight to the restaurant's order screen and rings there. Track it and chat
-                        with them here. Your name, number and address go only to the restaurant.
+                        It goes straight to the {word}'s order screen and rings there. Track it and chat with
+                        them here. Your name, number and address go only to the {word}.
                       </p>
                       {/* The button always in sight: at the bottom of the cart screen on phones, and at the
                           bottom of the slip on laptops (the slip fits the screen and scrolls inside). On

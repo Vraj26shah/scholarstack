@@ -1,6 +1,8 @@
 import {
+  DEFAULT_PRINT_RATES,
   type MessBlockDto,
   type MessDto,
+  type MessKind,
   type MessOrderDto,
   type MessOrderStatus,
   OPEN_MESS_ORDER,
@@ -31,11 +33,13 @@ import { DetailsEditor } from '../restaurant/details-editor';
 import { InsightsTab } from '../restaurant/insights-tab';
 import { MenuCardEditor, menuCardProblems } from '../restaurant/menu-card-editor';
 import { OffersEditor } from '../restaurant/offers-editor';
-import { rupees } from '../restaurant/shared';
+import { placeLink, rupees } from '../restaurant/shared';
 import { WeekChartEditor } from '../restaurant/week-chart-editor';
+import { OrderRatings, OwnerReviews } from '../reviews/owner-reviews';
 import { RestaurantLink } from '../tools/mess/components/share-link';
 import { CodeEntry, HANDOVER_EN, RestaurantCode, ownerHandoverText } from './handover';
 import { trustText } from './pay-first';
+import { PrintFileButton } from './print-file';
 
 const clock = (iso: string) =>
   new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
@@ -159,16 +163,22 @@ function Ticket({ order, fresh, onChat }: { order: MessOrderDto; fresh: boolean;
       )}
       <ul className="m-0 p-0 list-none flex flex-col gap-1 text-[15px] text-ink">
         {order.lines.map((l) => (
-          <li key={`${l.name}${l.detail}`} className="flex justify-between gap-3">
-            <span className="min-w-0">
-              <strong className="tabular-nums">{l.qty} ×</strong> {l.detail ? l.detail.split(':')[0] : l.name}
+          <li key={`${l.name}${l.detail}`} className="flex flex-wrap justify-between gap-x-3 gap-y-1.5">
+            <span className="min-w-0 flex-1">
+              <strong className="tabular-nums">{l.qty} ×</strong>{' '}
+              {l.file ? l.name : l.detail ? l.detail.split(':')[0] : l.name}
               {l.detail && (
                 <span className="block text-[13px] text-ink2">
-                  {l.detail.split(':').slice(1).join(':').trim()}
+                  {l.file ? l.detail : l.detail.split(':').slice(1).join(':').trim()}
                 </span>
               )}
             </span>
             <span className="shrink-0 tabular-nums text-ink2">{rupees(l.qty * l.price)}</span>
+            {l.file && (
+              <span className="basis-full">
+                <PrintFileButton slug={order.messSlug} line={l} label={`Open ${l.fileName || 'file'}`} />
+              </span>
+            )}
           </li>
         ))}
       </ul>
@@ -630,7 +640,9 @@ function Board({
                 </span>
                 <span className={o.status === 'done' ? 'text-teal-text font-semibold' : 'text-blush-text'}>
                   {o.status === 'done'
-                    ? 'Delivered'
+                    ? o.mode === 'pickup'
+                      ? 'Collected'
+                      : 'Delivered'
                     : o.status === 'rejected'
                       ? `Declined: ${o.ownerNote}`
                       : o.noShow
@@ -644,6 +656,25 @@ function Board({
                 <span className="font-semibold tabular-nums text-ink">{rupees(o.total)}</span>
                 <ChatButton unread={o.unread} onClick={() => onChat(o.id)} className="h-8 px-3 text-[13px]" />
                 <FinishedHandover order={o} />
+                {o.lines.some((l) => l.file) && (
+                  <span className="basis-full flex flex-wrap gap-2 pt-1">
+                    {o.lines
+                      .filter((l) => l.file)
+                      .map((l) => (
+                        <PrintFileButton
+                          key={l.file}
+                          slug={o.messSlug}
+                          line={l}
+                          label={l.fileName || 'Open file'}
+                        />
+                      ))}
+                  </span>
+                )}
+                {(o.status === 'done' || o.noShow) && (
+                  <span className="basis-full pt-1">
+                    <OrderRatings order={o} slug={o.messSlug} compact />
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -1293,6 +1324,7 @@ type Tab =
   | 'week'
   | 'details'
   | 'blocked'
+  | 'reviews'
   | 'fees';
 /** The tabs that share one unsaved draft (Editors). */
 const EDITOR_TABS: Tab[] = ['menu', 'offers', 'week', 'details'];
@@ -1301,6 +1333,7 @@ const editorsDirty = { current: false };
 const TABS: [Tab, string][] = [
   ['orders', 'Orders'],
   ['insights', 'Insights'],
+  ['reviews', 'Reviews'],
   ['tiffin', 'Tiffin'],
   ['customers', 'Customers'],
   ['menu', 'Menu card'],
@@ -1310,8 +1343,17 @@ const TABS: [Tab, string][] = [
   ['blocked', 'Blocked'],
   ['fees', 'Fees'],
 ];
+/** A shop has no tiffin or weekly menu; its card is "Items" and its timings are opening hours. */
+const SHOP_LABELS: Partial<Record<Tab, string>> = { menu: 'Items', details: 'Details & hours' };
+export const tabsFor = (kind: MessKind | undefined): [Tab, string][] =>
+  kind === 'shop'
+    ? TABS.filter(([k]) => k !== 'tiffin' && k !== 'week').map(([k, l]) => [k, SHOP_LABELS[k] ?? l])
+    : TABS;
 
 const toForm = (m: MessDto): OwnerMessInput => ({
+  opens: m.opens ?? '',
+  closes: m.closes ?? '',
+  printRates: m.printRates ?? DEFAULT_PRINT_RATES,
   name: m.name,
   place: m.place,
   note: m.note,
@@ -1335,7 +1377,10 @@ const toForm = (m: MessDto): OwnerMessInput => ({
 function Editors({
   tab,
   mess,
-}: { tab: Exclude<Tab, 'orders' | 'insights' | 'blocked' | 'tiffin' | 'customers'>; mess: OwnedMessDto }) {
+}: {
+  tab: Exclude<Tab, 'orders' | 'insights' | 'blocked' | 'tiffin' | 'customers' | 'reviews'>;
+  mess: OwnedMessDto;
+}) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['owner-mess', mess.slug], queryFn: () => api.ownerMess(mess.slug) });
   const [draft, setDraft] = useState<OwnerMessInput | null>(null);
@@ -1373,7 +1418,9 @@ function Editors({
           )
           .filter(Boolean)
           .map((m) => `${m} (Offers)`),
-        ...(form.name.trim().length < 2 ? ['Give your restaurant a name (Details).'] : []),
+        ...(form.name.trim().length < 2
+          ? [`Give your ${mess.kind === 'shop' ? 'shop' : 'restaurant'} a name (Details).`]
+          : []),
         ...(form.meals.some((m) => m.start >= m.end) ? ['A meal ends before it starts (Details).'] : []),
         ...(form.phone && !/^\+?\d[\d ]{6,17}$/.test(form.phone.trim())
           ? ['The phone number should be digits only, e.g. +91 98765 43210 (Details).']
@@ -1407,7 +1454,9 @@ function Editors({
       {tab === 'week' && (
         <WeekChartEditor meals={form.meals} weeks={form.weeks} cycleStart={form.cycleStart} onChange={set} />
       )}
-      {tab === 'details' && <DetailsEditor form={form} onChange={set} />}
+      {tab === 'details' && (
+        <DetailsEditor form={form} onChange={set} kind={mess.kind} shopType={mess.shopType} />
+      )}
       {tab === 'offers' && (
         <OffersEditor offers={form.offers ?? []} order={form.order} onChange={(offers) => set({ offers })} />
       )}
@@ -1431,10 +1480,7 @@ function Editors({
               ) : (
                 <span className="text-teal-text font-semibold">
                   Saved. Your page shows it now.{' '}
-                  <Link
-                    to={`/tools/mess-menu?mess=${mess.slug}`}
-                    className="text-ink underline underline-offset-2"
-                  >
+                  <Link to={placeLink(mess)} className="text-ink underline underline-offset-2">
                     See it
                   </Link>
                 </span>
@@ -1470,9 +1516,11 @@ export function OrdersPage() {
   const owned = useQuery({ queryKey: ['owned-messes'], queryFn: api.ownedMesses });
   const [params, setParams] = useSearchParams();
   const tabParam = params.get('tab');
-  const tab: Tab = TABS.some(([k]) => k === tabParam) ? (tabParam as Tab) : 'orders';
   const pickSlug = params.get('mess');
   const mess = owned.data?.find((m) => m.slug === pickSlug) ?? owned.data?.[0];
+  const tabs = tabsFor(mess?.kind);
+  const tab: Tab = tabs.some(([k]) => k === tabParam) ? (tabParam as Tab) : 'orders';
+  const word = mess?.kind === 'shop' ? 'shop' : 'restaurant';
   const chatId = params.get('chat');
   const go = (next: { tab?: Tab; mess?: string; chat?: string | null }) => {
     // Leaving the editing tabs with changes not saved: ask first (a swipe is easy to make).
@@ -1496,12 +1544,12 @@ export function OrdersPage() {
     );
   };
   // Phones: swipe left or right to the next or previous tab, like the admin pages.
-  const at = TABS.findIndex(([k]) => k === tab);
+  const at = tabs.findIndex(([k]) => k === tab);
   useSectionSwipe({
     enabled: !!mess && !chatId,
     target: 'owner-panel',
-    ...(at < TABS.length - 1 ? { onNext: () => go({ tab: TABS[at + 1]![0] }) } : {}),
-    ...(at > 0 ? { onPrev: () => go({ tab: TABS[at - 1]![0] }) } : {}),
+    ...(at < tabs.length - 1 ? { onNext: () => go({ tab: tabs[at + 1]![0] }) } : {}),
+    ...(at > 0 ? { onPrev: () => go({ tab: tabs[at - 1]![0] }) } : {}),
   });
   // The chosen tab stays in sight in the sideways-scrolling row.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-run when the chosen tab changes.
@@ -1545,7 +1593,9 @@ export function OrdersPage() {
           <>
             <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-line pb-5">
               <div className="flex flex-col gap-1 min-w-0">
-                <p className="m-0 font-mono text-[13px] tracking-[0.14em] text-teal-text">YOUR RESTAURANT</p>
+                <p className="m-0 font-mono text-[13px] tracking-[0.14em] text-teal-text">
+                  YOUR {word.toUpperCase()}
+                </p>
                 {owned.data && owned.data.length > 1 ? (
                   <select
                     value={mess.slug}
@@ -1565,7 +1615,7 @@ export function OrdersPage() {
                   </h1>
                 )}
                 <Link
-                  to={`/tools/mess-menu?mess=${mess.slug}`}
+                  to={placeLink(mess)}
                   className="self-start text-[15px] font-semibold text-ink2 underline underline-offset-4 decoration-line hover:text-ink"
                 >
                   View my page as students see it ↗
@@ -1581,7 +1631,7 @@ export function OrdersPage() {
               data-swipe-through
               className="flex gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-1 px-1 border-b border-line max-sm:-mx-5 max-sm:px-5 max-sm:[mask-image:linear-gradient(to_right,transparent,black_16px,black_calc(100%-16px),transparent)]"
             >
-              {TABS.map(([k, label]) => (
+              {tabs.map(([k, label]) => (
                 <button
                   key={k}
                   type="button"
@@ -1612,6 +1662,8 @@ export function OrdersPage() {
                 <Board key={mess.slug} mess={mess} orders={orders} onChat={(id) => go({ chat: id })} />
               ) : tab === 'insights' ? (
                 <InsightsTab key={mess.slug} mess={mess} />
+              ) : tab === 'reviews' ? (
+                <OwnerReviews key={mess.slug} slug={mess.slug} name={mess.name} />
               ) : tab === 'blocked' ? (
                 <BlockedList key={mess.slug} mess={mess} />
               ) : tab === 'tiffin' ? (

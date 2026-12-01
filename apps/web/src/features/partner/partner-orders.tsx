@@ -12,7 +12,9 @@ import { useLive, usePushWhileOpen } from '../chat/live';
 import { OrderChat } from '../chat/order-chat';
 import { CodeEntry, type HandoverLabels, RestaurantCode } from '../orders/handover';
 import { trustText } from '../orders/pay-first';
+import { PrintFileButton } from '../orders/print-file';
 import { rupees } from '../restaurant/shared';
+import { OrderRatings } from '../reviews/owner-reviews';
 import { type TextKey, useT } from './i18n';
 import { bigButton } from './partner-app';
 
@@ -268,11 +270,12 @@ function OrderCard({ order: o, slug, onChat }: { order: MessOrderDto; slug: stri
       <ul className="m-0 p-0 list-none flex flex-col gap-1.5 border-y border-dashed border-line py-3">
         {o.lines.map((l, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: lines have no id and never reorder
-          <li key={i} className="flex justify-between gap-3 text-[18px]">
+          <li key={i} className="flex flex-col gap-2 text-[18px]">
             <span className="min-w-0 [overflow-wrap:anywhere]">
               <span className="font-extrabold">{l.qty} ×</span> {l.name}
               {l.detail && <span className="text-ink2"> · {l.detail}</span>}
             </span>
+            {l.file && <PrintFileButton slug={o.messSlug} line={l} label={t('printFile')} />}
           </li>
         ))}
         {o.note && <li className="text-[16px] text-marigold-text font-semibold">“{o.note}”</li>}
@@ -379,6 +382,7 @@ function OrderCard({ order: o, slug, onChat }: { order: MessOrderDto; slug: stri
         </p>
       )}
       {handedText && !o.dispute && <p className="m-0 text-[16px] font-semibold text-ink2">{handedText}</p>}
+      {(o.status === 'done' || o.noShow) && <OrderRatings order={o} slug={o.messSlug} />}
       {canTypeLate &&
         (lateCode ? (
           <CodeEntry
