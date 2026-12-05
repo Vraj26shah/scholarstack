@@ -4,6 +4,12 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Turning on notifications in the app (5 Dec)
+- The Meal reminders switch now says what went wrong right under it, instead of flipping back silently.
+- In the apps, a refused notification permission is remembered: the reminders card shows "Open notification settings" (straight to the phone's settings) instead of a "Turn on" that Android would ignore, and it notices on return when notifications were allowed.
+- Firebase failures read as phone advice (internet, Google Play services) rather than "The browser couldn't…"; each try now stops listening when done, so an old answer can't confuse a new try.
+- The "new version" card shows only on the main tabs once signed in, never over sign-in, a PIN or a form (it covered the Sign in button); its text now matches 1.0.7.
+
 ### Restaurant header and a quicker app start (5 Dec)
 - A restaurant's or mess's header is calmer on phones: smaller icon and name, prices as one line of text instead of big pills, one row of buttons (Order now, round Call and Share, Change), the meal reminders switch as a quiet line under them, and the owner's note cut to two lines with "More".
 - In the app, the intro line above the mess goes once a place is open; tabs read Order · Weekly menu · Reviews ★ and fit the screen.

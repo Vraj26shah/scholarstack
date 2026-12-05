@@ -9,6 +9,7 @@ import {
   toMinutes,
 } from '@ss/contracts';
 import { useState } from 'react';
+import { isNativeApp } from '../../lib/app-mode';
 import { Button } from '../../shared/ui/button';
 import { Bell, Cross } from '../../shared/ui/icons';
 import { field } from '../tools/core/ui';
@@ -72,7 +73,7 @@ export function MealReminders({ mess, otherName }: { mess: MessDto; otherName?: 
     <ReminderCard
       id="reminders"
       title="Meal reminders"
-      ask={`What's on at ${mess.name}, ${m.lead} min before each meal you pick. On this device, even when the site is closed.`}
+      ask={`What's on at ${mess.name}, ${m.lead} min before each meal you pick. On this device, even when the ${isNativeApp() ? 'app' : 'site'} is closed.`}
       sample={sampleFor(mess, m.lead)}
       preset={forMess(mess)}
       testKind="meal"

@@ -125,8 +125,8 @@ const T = {
   back: { hi: 'वापस', en: 'Back' },
   updateTitle: { hi: 'ऐप का नया वर्ज़न आ गया है', en: 'A new version of the app is ready' },
   updateBody: {
-    hi: 'बैक बटन अब ठीक चलता है और ऐप तेज़ है। एक बार अपडेट करें, आपका डेटा वैसा ही रहेगा।',
-    en: 'The Back button works properly now. Update once; your data stays as it is.',
+    hi: 'ऐप अब जल्दी खुलता है। एक बार अपडेट करें, आपका डेटा वैसा ही रहेगा।',
+    en: 'The app now opens faster. Update once; your data stays as it is.',
   },
   updateNow: { hi: 'अभी अपडेट करें', en: 'Update now' },
   updateInChrome: {

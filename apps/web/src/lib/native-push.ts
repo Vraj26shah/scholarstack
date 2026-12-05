@@ -46,6 +46,43 @@ export async function phoneKey(): Promise<string | undefined> {
 export const nativePush = () => typeof window !== 'undefined' && isNativeApp() && !!push();
 
 const TOKEN_KEY = 'ss_fcm_token';
+const DENIED_KEY = 'ss_fcm_denied';
+
+/**
+ * Android asks only once: after "Don't allow" the app can't ask again, so the page has to send
+ * the student to the phone's settings instead of showing a "Turn on" that can never work.
+ */
+export const nativeDenied = () => {
+  try {
+    return localStorage.getItem(DENIED_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
+const setDenied = (on: boolean) => {
+  if (on === nativeDenied()) return;
+  try {
+    if (on) localStorage.setItem(DENIED_KEY, '1');
+    else localStorage.removeItem(DENIED_KEY);
+  } catch {
+    // storage blocked
+  }
+  // Every switch and card on the page updates at once (the top switch and the card below).
+  window.dispatchEvent(new Event(PUSH_SUPPORT_EVENT));
+};
+export const PUSH_SUPPORT_EVENT = 'ss-push-support';
+
+/** Opens this app's notification settings on the phone (both apps have the button's plugin). */
+export async function openAppNotificationSettings(): Promise<boolean> {
+  const p = phoneSetup();
+  if (!p?.openNotificationSettings) return false;
+  try {
+    await p.openNotificationSettings();
+    return true;
+  } catch {
+    return false;
+  }
+}
 const savedToken = () => {
   try {
     return localStorage.getItem(TOKEN_KEY);
@@ -64,15 +101,21 @@ export async function nativeToken(ask: boolean): Promise<string | null> {
   if (perm !== 'granted') {
     if (!ask) return null;
     perm = (await p.requestPermissions()).receive;
-    if (perm !== 'granted')
+    if (perm !== 'granted') {
+      if (perm === 'denied') setDenied(true);
       throw Object.assign(new Error(perm === 'denied' ? 'blocked' : 'dismissed'), { permission: perm });
+    }
   }
+  setDenied(false);
   const known = savedToken();
   if (known && !ask) return known;
   waiting ??= new Promise<string>((resolve, reject) => {
+    // Each try listens once and then stops listening, so a later try never hears an old answer.
+    const handles: Promise<Listener>[] = [];
     const done = (fn: () => void) => {
       clearTimeout(timer);
       waiting = null;
+      for (const h of handles) void h.then((l) => l.remove()).catch(() => {});
       fn();
     };
     const timer = setTimeout(
@@ -82,7 +125,9 @@ export async function nativeToken(ask: boolean): Promise<string | null> {
         ),
       20_000,
     );
-    void p.addListener('registration', ((t: { value: string }) => {
+    const listen = (event: string, cb: (e: never) => void) =>
+      handles.push(Promise.resolve(p.addListener(event, cb)));
+    listen('registration', ((t: { value: string }) => {
       try {
         localStorage.setItem(TOKEN_KEY, t.value);
       } catch {
@@ -90,8 +135,9 @@ export async function nativeToken(ask: boolean): Promise<string | null> {
       }
       done(() => resolve(t.value));
     }) as (e: never) => void);
-    void p.addListener('registrationError', ((e: { error: string }) =>
-      done(() => reject(new Error(e.error)))) as (e: never) => void);
+    listen('registrationError', ((e: { error: string }) => done(() => reject(new Error(e.error)))) as (
+      e: never,
+    ) => void);
     void p.register();
   });
   return waiting;
@@ -102,6 +148,8 @@ export async function nativePermission(): Promise<'granted' | 'denied' | 'prompt
   const p = push();
   if (!p) return 'denied';
   const r = (await p.checkPermissions()).receive;
+  // Allowed again in the phone's settings: forget the old refusal.
+  if (r === 'granted') setDenied(false);
   return r === 'granted' ? 'granted' : r === 'denied' ? 'denied' : 'prompt';
 }
 

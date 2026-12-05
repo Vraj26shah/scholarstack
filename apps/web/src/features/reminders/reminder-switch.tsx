@@ -55,40 +55,47 @@ export function ReminderSwitch({
   };
 
   return (
-    <div
-      className={
-        plain
-          ? 'inline-flex items-center gap-2.5 h-9 text-ink2'
-          : 'inline-flex items-center gap-3 rounded-full border-[1.5px] border-line bg-surface pl-3 pr-1.5 h-11'
-      }
-    >
-      <Bell size={17} />
-      <span className="text-[14px] font-semibold text-ink whitespace-nowrap">{label}</span>
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
-        aria-label={`${label}: ${on ? 'on' : 'off'}`}
-        disabled={busy}
-        onClick={flip}
-        title={blocked ? 'Notifications are blocked: see how to allow them' : undefined}
-        aria-busy={busy || undefined}
-        className={`relative w-12 h-7 shrink-0 rounded-full border-0 cursor-pointer transition-colors disabled:cursor-wait ${on ? 'bg-teal' : 'bg-line'} ${busy ? 'opacity-80' : ''}`}
+    <div className="inline-flex flex-col items-start gap-1.5 max-w-full">
+      <div
+        className={
+          plain
+            ? 'inline-flex items-center gap-2.5 h-9 text-ink2'
+            : 'inline-flex items-center gap-3 rounded-full border-[1.5px] border-line bg-surface pl-3 pr-1.5 h-11'
+        }
       >
-        <span
-          className={`absolute top-1 w-5 h-5 rounded-full bg-white shadow transition-[left] ${on ? 'left-6' : 'left-1'}`}
-        />
-      </button>
-      <a
-        href={`#${settings}`}
-        onClick={(e) => {
-          e.preventDefault();
-          document.getElementById(settings)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }}
-        className="hidden sm:inline text-[13px] font-semibold text-ink2 underline underline-offset-2 hover:text-ink pr-2"
-      >
-        {blocked ? 'Why off?' : 'Settings'}
-      </a>
+        <Bell size={17} />
+        <span className="text-[14px] font-semibold text-ink whitespace-nowrap">{label}</span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={on}
+          aria-label={`${label}: ${on ? 'on' : 'off'}`}
+          disabled={busy}
+          onClick={flip}
+          title={blocked ? 'Notifications are blocked: see how to allow them' : undefined}
+          aria-busy={busy || undefined}
+          className={`relative w-12 h-7 shrink-0 rounded-full border-0 cursor-pointer transition-colors disabled:cursor-wait ${on ? 'bg-teal' : 'bg-line'} ${busy ? 'opacity-80' : ''}`}
+        >
+          <span
+            className={`absolute top-1 w-5 h-5 rounded-full bg-white shadow transition-[left] ${on ? 'left-6' : 'left-1'}`}
+          />
+        </button>
+        <a
+          href={`#${settings}`}
+          onClick={(e) => {
+            e.preventDefault();
+            document.getElementById(settings)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }}
+          className="hidden sm:inline text-[13px] font-semibold text-ink2 underline underline-offset-2 hover:text-ink pr-2"
+        >
+          {blocked ? 'Why off?' : 'Settings'}
+        </a>
+      </div>
+      {r.error && (
+        <p role="alert" className="m-0 max-w-[460px] text-[13px] leading-snug text-blush-text">
+          {r.error}
+        </p>
+      )}
     </div>
   );
 }

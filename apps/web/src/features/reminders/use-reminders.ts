@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { track } from '../../lib/analytics';
 import { ApiError, api } from '../../lib/api';
+import { PUSH_SUPPORT_EVENT, nativePermission, nativePush } from '../../lib/native-push';
 import { useSession } from '../../lib/session';
 import { askToSignIn } from '../auth/sign-in-prompt';
 import type { Course } from '../tools/timetable/domain';
@@ -92,6 +93,23 @@ export function useReminders(kind?: ReminderKind) {
     if (status.data?.configured) warmPush();
   }, [status.data?.configured]);
 
+  // Back from the phone's settings (or the browser's): notifications may be allowed now.
+  useEffect(() => {
+    const check = () => {
+      if (document.visibilityState !== 'visible') return;
+      if (nativePush()) void nativePermission().then(() => setSupport(pushSupport()));
+      else setSupport(pushSupport());
+    };
+    const refresh = () => setSupport(pushSupport());
+    check();
+    document.addEventListener('visibilitychange', check);
+    window.addEventListener(PUSH_SUPPORT_EVENT, refresh);
+    return () => {
+      document.removeEventListener('visibilitychange', check);
+      window.removeEventListener(PUSH_SUPPORT_EVENT, refresh);
+    };
+  }, []);
+
   // The browser may have dropped the subscription (site data cleared, permission reset).
   useEffect(() => {
     if (!local.endpoint) return;
@@ -122,7 +140,9 @@ export function useReminders(kind?: ReminderKind) {
         setSupport(pushSupport());
         setError(
           e.permission === 'denied'
-            ? null // the "blocked" card explains what to do
+            ? nativePush()
+              ? "Notifications are off for this app. Allow them in the phone's settings (see the reminders card below)."
+              : null // the "blocked" card explains what to do
             : 'No problem. Tap "Turn on" again whenever you want them.',
         );
       } else setError(message(e));

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useLocation } from 'react-router-dom';
 import { track } from '../../lib/analytics';
 import { appMode, installedAppVersion, isNativeApp } from '../../lib/app-mode';
 import { APP_RELEASE } from '../../lib/app-release';
+import { useSession } from '../../lib/session';
 import { Cross } from '../../shared/ui/icons';
 import { useT } from '../partner/i18n';
 
@@ -15,6 +17,7 @@ import { useT } from '../partner/i18n';
  * save files, so they get the link to open in Chrome.
  */
 const LATER_KEY = 'ss_app_update_later';
+const APP_TABS = ['/app', '/app/notes', '/app/tools', '/app/me'];
 const LATER_MS = 3 * 24 * 3600_000;
 const SITE = 'scholarstack.campusnotes.workers.dev';
 
@@ -41,7 +44,14 @@ export function AppUpdateCard() {
   const { t: tPartner } = useT();
   const [hidden, setHidden] = useState(() => laterUntil() > Date.now());
   const [copied, setCopied] = useState(false);
+  const { pathname } = useLocation();
+  const session = useSession();
   if (!isNativeApp() || !mode || hidden) return null;
+  // Only on the main tabs, once signed in: never over a sign-in, a code, a form or an order, where
+  // it sat on top of the very button the person was about to press.
+  const signedIn = session.status === 'ready' && !!session.me;
+  const calm = mode === 'partner' ? pathname === '/partner' : APP_TABS.includes(pathname);
+  if (!signedIn || !calm) return null;
   const installed = installedAppVersion();
   // No version in the app's name means 1.0.5 or older.
   if (installed && !older(installed, APP_RELEASE.version)) return null;
@@ -122,7 +132,7 @@ export function AppUpdateCard() {
 
 const EN = {
   updateTitle: 'A new version of the app is ready',
-  updateBody: 'The Back button works properly now. Update once; your data stays as it is.',
+  updateBody: 'The app now opens faster. Update once; your data stays as it is.',
   updateNow: 'Update now',
   updateInChrome: 'Open this link in Chrome, then tap the downloaded file:',
   copyLink: 'Copy link',

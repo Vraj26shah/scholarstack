@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { type ReactNode, useState } from 'react';
 import { api } from '../../lib/api';
+import { nativePush, openAppNotificationSettings } from '../../lib/native-push';
 import { useSession } from '../../lib/session';
 import { Button } from '../../shared/ui/button';
 import { Bell, Lock } from '../../shared/ui/icons';
@@ -407,6 +408,24 @@ function IphoneSteps() {
 
 /** Blocked: no broken button, just where the setting is, with a small picture of it. */
 function BlockedHelp() {
+  const [opened, setOpened] = useState(false);
+  if (nativePush())
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <p className="m-0 text-[14px] text-ink">
+          Notifications are turned off for this app on your phone. Allow them in the phone's settings, then
+          come back here and turn reminders on.
+        </p>
+        <Button variant="brand" size="sm" onClick={() => void openAppNotificationSettings().then(setOpened)}>
+          Open notification settings
+        </Button>
+        {opened && (
+          <p className="m-0 text-[13px] text-ink2">
+            Turn on <strong className="text-ink">Allow notifications</strong>, then come back.
+          </p>
+        )}
+      </div>
+    );
   return (
     <div className="flex flex-col gap-3">
       <p className="m-0 text-[14px] text-ink">

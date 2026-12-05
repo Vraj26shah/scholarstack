@@ -1,4 +1,4 @@
-import { nativePush, nativeShown, nativeToken } from '../../lib/native-push';
+import { nativeDenied, nativePush, nativeShown, nativeToken } from '../../lib/native-push';
 // The browser's side of reminders: can this device get them, ask permission, and subscribe
 // through the site's service worker (which shows them, even with the site and browser closed).
 
@@ -21,8 +21,9 @@ export const isStandalone = () =>
   (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
 export function pushSupport(): PushSupport {
-  // Inside the Android apps notifications come through Firebase, always available.
-  if (nativePush()) return 'ok';
+  // Inside the Android apps notifications come through Firebase; once refused, only the phone's
+  // settings can allow them again.
+  if (nativePush()) return nativeDenied() ? 'blocked' : 'ok';
   if (typeof window === 'undefined' || !window.isSecureContext) return 'unsupported';
   const capable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   if (isIos() && !isStandalone()) return 'ios-install';
@@ -102,7 +103,7 @@ export async function subscribeBrowser(publicKey: string) {
     } catch (e) {
       const permission = (e as { permission?: string }).permission;
       if (permission) throw new PermissionRefused(permission === 'denied' ? 'denied' : 'default');
-      throw e instanceof PushUnavailable ? e : new PushUnavailable(e);
+      throw e instanceof PushUnavailable ? e : new PushUnavailable(e, true);
     }
   }
   const permission = await Notification.requestPermission();
@@ -145,16 +146,26 @@ const isBrave = () => !!(navigator as Navigator & { brave?: unknown }).brave;
 
 /** The browser refused to make a push address: says why, in words a person can act on. */
 export class PushUnavailable extends Error {
-  constructor(readonly reason: unknown) {
+  constructor(
+    readonly reason: unknown,
+    /** Inside the Android app: Firebase, not a browser, so the advice is about the phone. */
+    app = false,
+  ) {
     const raw = reason instanceof Error ? `${reason.name}: ${reason.message}` : String(reason);
     super(
-      isBrave()
-        ? 'Brave blocks notifications by default. Open brave://settings/privacy, turn on "Use Google services for push messaging", restart Brave and try again.'
-        : /push service|AbortError/i.test(raw)
-          ? "This browser couldn't reach its notification service. Check you're online and not in a private (incognito) window, then try again, or use Chrome."
-          : /InvalidStateError|NotAllowedError/i.test(raw)
-            ? 'The browser refused. Reload the page and try again; if it keeps happening, allow notifications for this site in the browser settings.'
-            : `The browser couldn't turn on notifications (${raw.slice(0, 120)}). Reload the page and try again.`,
+      app
+        ? /SERVICE_NOT_AVAILABLE|TIMEOUT|did not give|network/i.test(raw)
+          ? "Couldn't reach Google's notification service. Check the internet (Wi-Fi or mobile data) and try again in a minute."
+          : /PHONE_REGISTRATION_ERROR|AUTHENTICATION_FAILED|MISSING_INSTANCEID_SERVICE|Play/i.test(raw)
+            ? "This phone's Google Play services need an update before notifications can work. Update them from the Play Store, then try again."
+            : "The phone couldn't turn on notifications just now. Close the app, open it again and try once more."
+        : isBrave()
+          ? 'Brave blocks notifications by default. Open brave://settings/privacy, turn on "Use Google services for push messaging", restart Brave and try again.'
+          : /push service|AbortError/i.test(raw)
+            ? "This browser couldn't reach its notification service. Check you're online and not in a private (incognito) window, then try again, or use Chrome."
+            : /InvalidStateError|NotAllowedError/i.test(raw)
+              ? 'The browser refused. Reload the page and try again; if it keeps happening, allow notifications for this site in the browser settings.'
+              : `The browser couldn't turn on notifications (${raw.slice(0, 120)}). Reload the page and try again.`,
     );
     this.name = 'PushUnavailable';
   }
