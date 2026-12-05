@@ -29,10 +29,13 @@ export function ToolHeader({
   lead,
   aside,
   footnote,
+  compactOnPhone = false,
 }: {
   title: string;
   lead: string;
   aside?: ReactNode;
+  /** A place is open (a mess, a shop): on phones only the title stays, so its food shows sooner. */
+  compactOnPhone?: boolean;
   /** Replaces "Everything you enter stays on this device" for tools where that isn't the whole story. */
   footnote?: ReactNode;
 }) {
@@ -48,13 +51,20 @@ export function ToolHeader({
       </header>
     );
   return (
-    <header data-tool-header="" className="flex flex-col pt-1 pb-6 sm:pt-4 sm:pb-10">
+    <header
+      data-tool-header=""
+      className={`flex flex-col pt-1 sm:pt-4 sm:pb-10 ${compactOnPhone ? 'pb-1' : 'pb-6'}`}
+    >
       <BackLink fallback="/#toolbox" className="mb-3 sm:mb-5 print:hidden" />
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="flex flex-col gap-2 sm:gap-3 max-w-[720px]">
           <PageTitle className="max-sm:!text-[34px]">{title}</PageTitle>
-          <p className="mt-0.5 sm:mt-1 mb-0 text-[15.5px] sm:text-[17px] leading-relaxed text-ink2">{lead}</p>
-          <p className="m-0 text-[13px] sm:text-[14px] text-ink2">
+          <p
+            className={`mt-0.5 sm:mt-1 mb-0 text-[15.5px] sm:text-[17px] leading-relaxed text-ink2 ${compactOnPhone ? 'max-sm:hidden' : ''}`}
+          >
+            {lead}
+          </p>
+          <p className={`m-0 text-[13px] sm:text-[14px] text-ink2 ${compactOnPhone ? 'max-sm:hidden' : ''}`}>
             <span className="font-semibold text-teal-text">Free</span>, no sign-in needed.{' '}
             {footnote ?? 'Everything you enter stays on this device.'}
           </p>

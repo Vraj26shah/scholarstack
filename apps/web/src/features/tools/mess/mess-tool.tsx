@@ -148,6 +148,7 @@ export default function MessTool() {
         title="Mess menu"
         lead="Today's food at your hostel mess or day-scholar restaurant, and the rest of the week."
         footnote="Your mess choice stays on this device."
+        compactOnPhone={!!m}
       />
 
       {!m && (
@@ -228,14 +229,18 @@ export default function MessTool() {
 
           {showMenu && (
             <>
-              <MealNow
-                mess={m}
-                date={clock.date}
-                tomorrow={tomorrow}
-                dayIndex={clock.day}
-                nowMinutes={clock.minutes}
-                favourites={favourites}
-              />
+              {/* On phones the Day view already lists today's meals with "in 56 min": showing this
+                  summary above it too made the page say everything twice. */}
+              <div className={view === 'day' ? 'hidden sm:block' : ''}>
+                <MealNow
+                  mess={m}
+                  date={clock.date}
+                  tomorrow={tomorrow}
+                  dayIndex={clock.day}
+                  nowMinutes={clock.minutes}
+                  favourites={favourites}
+                />
+              </div>
 
               <div className="flex flex-wrap items-center gap-x-5 gap-y-3 text-[14px] text-ink2 print:hidden">
                 <div

@@ -862,14 +862,14 @@ export function OrderPanel({
       {taking && liveOffers.some((o) => o.kind !== 'combo') && (
         <ul
           aria-label="Offers"
-          className="m-0 p-0 list-none flex gap-3 overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 sm:flex-wrap [scrollbar-width:none]"
+          className="m-0 p-0 list-none flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3"
         >
           {liveOffers
             .filter((o) => o.kind !== 'combo' && (!o.firstOrderOnly || firstOrder))
             .map((o) => (
               <li
                 key={o.id}
-                className="flex-none w-[260px] sm:w-auto sm:max-w-[320px] flex flex-col gap-1 rounded-2xl border-[1.5px] border-dashed border-teal/60 bg-mist/30 px-4 py-3"
+                className="w-full sm:w-auto sm:max-w-[320px] flex flex-col gap-1 rounded-2xl border-[1.5px] border-dashed border-teal/60 bg-mist/30 px-4 py-3"
               >
                 <span className="text-[15px] font-bold text-ink">🏷️ {o.title}</span>
                 <span className="text-[13px] text-ink2">

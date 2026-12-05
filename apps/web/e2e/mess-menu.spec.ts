@@ -51,10 +51,11 @@ test('mess menu: students see "coming soon"; an admin picks a mess, reads the da
   // Hostel mess: four meals, honest about accuracy, unsure dishes marked.
   await expect(page.getByRole('heading', { name: 'Safal hostel mess' })).toBeVisible();
   await expect(page.getByText("This may not be exactly what's served.")).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Meals now' })).toBeVisible();
   const phone = info.project.name === 'phone';
-  // The week grid, like the timetable: meals across, days down, today marked (phones start on Day).
+  // The week grid, like the timetable: meals across, days down, today marked (phones start on Day,
+  // which already lists today's meals, so the "Meals now" summary shows from Week on).
   if (phone) await page.getByRole('tab', { name: 'Week', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Meals now' })).toBeVisible();
   const grid = page.getByRole('table');
   for (const meal of ['Breakfast', 'Lunch', 'High tea', 'Dinner'])
     await expect(grid.getByRole('columnheader', { name: new RegExp(meal) })).toBeVisible();

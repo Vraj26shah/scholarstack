@@ -4,6 +4,12 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Mess page tidier on phones (5 Dec)
+- Once a mess, restaurant or shop is open, phones keep only the page title above it (the intro lines hide), so the food starts sooner.
+- "Change mess" sits in the same row as Share and Call instead of on a line of its own.
+- Day view on phones no longer repeats today's meals in a summary above the same list; the summary still shows in Week view and on laptops.
+- Restaurant offers stack as full-width cards on phones instead of a row cut off at the edge.
+
 ### Shops & restaurants polish, safer codes, app numbers and settling to zero (5 Dec)
 - **Mess picker on phones**: choosing or changing a mess opens its own full screen (title, ×, search, All / Hostellers / Day scholars). The list scrolls with the finger, the page behind stays still, and the keyboard waits for a tap on search. Bigger rows, a tick on the chosen mess, equal filters. Campus shop filters sit on one swipeable row.
 - **Shop owners in the Partner app**: Admin › Owner logins now lists shops too (it only listed restaurants, so shop owners couldn't get a PIN login, and so no order alerts). Hostel messes are refused.

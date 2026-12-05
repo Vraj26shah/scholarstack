@@ -125,6 +125,7 @@ export default function ShopsTool() {
         title="Campus shops"
         lead="Printing, snacks and stationery near campus. Send your file or order, then collect it or get it delivered."
         footnote="Ordering needs you signed in."
+        compactOnPhone={!!m}
       />
 
       {!slug &&
