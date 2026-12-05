@@ -30,7 +30,7 @@ export const studentChatUrl = (o: { id: string }) => `/my-orders?chat=${encodeUR
 export const ownerChatUrl = (o: { id: string; messSlug: string }) =>
   `/orders?mess=${encodeURIComponent(o.messSlug)}&chat=${encodeURIComponent(o.id)}`;
 
-/** What a student is told when the restaurant moves their order along. */
+/** What a student is told when the restaurant (or shop) moves their order along. */
 const STATUS_LINE: Partial<Record<MessOrderStatus, string>> = {
   accepted: 'Order accepted. It is being made.',
   ready: 'Your order is ready.',
@@ -38,6 +38,16 @@ const STATUS_LINE: Partial<Record<MessOrderStatus, string>> = {
   rejected: 'The restaurant declined this order.',
   cancelled: 'Order cancelled.',
 };
+/** The same for a campus shop: no meals, and it's a shop, not a restaurant. */
+const SHOP_STATUS_LINE: Partial<Record<MessOrderStatus, string>> = {
+  accepted: 'Order accepted. The shop is getting it ready.',
+  ready: 'Your order is ready.',
+  done: 'Order handed over. Thank you!',
+  rejected: 'The shop declined this order.',
+  cancelled: 'Order cancelled.',
+};
+/** "restaurant" or "shop", for lines the student reads. */
+const placeWord = (mess: Pick<MessRecord, 'kind'>) => (mess.kind === 'shop' ? 'shop' : 'restaurant');
 
 /** Devices one notification goes to at most (owners may have many). */
 export const MAX_FANOUT = 30;
@@ -253,19 +263,21 @@ export class OrderEvents {
     said?: string,
   ) {
     const note = order.ownerNote ? ` “${order.ownerNote}”` : '';
+    const place = placeWord(mess);
+    const lines = mess.kind === 'shop' ? SHOP_STATUS_LINE : STATUS_LINE;
     const line =
       said ??
       (by === 'student' && order.status === 'cancelled'
         ? 'The student cancelled this order.'
         : order.status === 'rejected' && from && from !== 'placed'
-          ? `The restaurant cancelled this order.${note}`
+          ? `The ${place} cancelled this order.${note}`
           : order.chat.noShowAt && order.status === 'cancelled'
-            ? "The restaurant marked this order as not collected. Orders you don't collect count against you: after 2 you pay first, after 3 ordering is paused."
+            ? `The ${place} marked this order as not collected. Orders you don't collect count against you: after 2 you pay first, after 3 ordering is paused.`
             : by === 'auto' && order.chat.payment === 'due'
               ? 'Cancelled automatically: it was not paid within 20 minutes.'
               : by === 'auto'
-                ? "Cancelled automatically: the restaurant didn't answer within 10 minutes."
-                : `${STATUS_LINE[order.status] ?? MESS_ORDER_STATUS_TEXT[order.status]}${note}`);
+                ? `Cancelled automatically: the ${place} didn't answer within 10 minutes.`
+                : `${lines[order.status] ?? MESS_ORDER_STATUS_TEXT[order.status]}${note}`);
     await this.system(order, line).catch(() => {});
     // The student's own cancellation isn't news to them: no unread badge for it.
     if (by === 'student')
@@ -336,7 +348,11 @@ export class OrderEvents {
       if (age >= ORDER_TIMERS.autoCancelAfterMs) {
         const done = await this.orders.patch(
           o.id,
-          { status: 'cancelled', endedBy: 'auto', ownerNote: "The restaurant didn't answer in 10 minutes" },
+          {
+            status: 'cancelled',
+            endedBy: 'auto',
+            ownerNote: `The ${placeWord(mess)} didn't answer in 10 minutes`,
+          },
           'placed',
         );
         if (done) await this.statusChanged(done, mess, 'auto');
@@ -352,7 +368,7 @@ export class OrderEvents {
               title: `⏰ Still waiting: order ${o.code}`,
               body: `${o.name} has waited ${Math.floor(age / 60_000)} minutes. Accept or decline it, or it is cancelled at 10 minutes.`,
               tag: `order-${o.id}`,
-              url: '/orders',
+              url: ownerChatUrl(o).replace(/&chat=.*/, ''),
               requireInteraction: true,
             },
             420,

@@ -28,6 +28,12 @@ export function CodeBoxes({
   const id = useId();
   const ref = useRef<HTMLInputElement>(null);
   const [focused, setFocused] = useState(false);
+  /**
+   * The code last handed to onComplete. Android keyboards often report the last digit twice; without
+   * this the same code was sent twice, the second send failed ("code already used") and people had
+   * to type everything again.
+   */
+  const completed = useRef('');
   const digits = value.split('');
   const active = Math.min(value.length, length - 1);
   return (
@@ -70,7 +76,13 @@ export function CodeBoxes({
           onChange={(e) => {
             const v = e.target.value.replace(/\D/g, '').slice(0, length);
             onChange(v);
-            if (v.length === length) onComplete?.(v);
+            if (v.length < length) completed.current = '';
+            else if (completed.current !== v) {
+              completed.current = v;
+              // The keyboard closes, so whatever happens next (a loading screen, an error) is seen.
+              ref.current?.blur();
+              onComplete?.(v);
+            }
           }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}

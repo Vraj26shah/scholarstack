@@ -238,3 +238,19 @@ describe('student activity', () => {
     expect((await new Browser(app).call('GET', '/admin/activity')).status).toBe(401);
   });
 });
+
+describe('the Android apps in Admin › Apps & restaurants', () => {
+  it('counts downloads, app opens and Partner app opens, by student', async () => {
+    const { app, hit, activity } = await world();
+    const visitor = new Browser(app);
+    const student = new Browser(app);
+    await student.signIn('asha.25bce10001@vitbhopal.ac.in');
+    expect((await hit(visitor, { kind: 'action', name: 'app_download', path: '/get-app' })).status).toBe(204);
+    await hit(student, { kind: 'action', name: 'app_open', path: '/' });
+    await hit(student, { kind: 'action', name: 'partner_app_open', path: '/partner' });
+    const a = (await activity()).actions as { target: string; hits: number; students: number }[];
+    expect(a.find((x) => x.target === 'app_download')).toMatchObject({ hits: 1, students: 0 });
+    expect(a.find((x) => x.target === 'app_open')).toMatchObject({ hits: 1, students: 1 });
+    expect(a.find((x) => x.target === 'partner_app_open')).toMatchObject({ hits: 1, students: 1 });
+  });
+});

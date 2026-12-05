@@ -1,3 +1,4 @@
+import { track } from '../../lib/analytics';
 import { isNativeApp } from '../../lib/app-mode';
 import { APP_RELEASE } from '../../lib/app-release';
 import { BackLink } from '../../shared/ui/back-link';
@@ -60,6 +61,7 @@ export default function GetAppPage() {
             <a
               href={APP_RELEASE.student}
               download
+              onClick={() => track('app_download')}
               className="self-start inline-flex items-center gap-2.5 h-14 px-7 rounded-full bg-brand text-white text-[17px] font-bold no-underline press"
             >
               <DownloadIcon size={20} />

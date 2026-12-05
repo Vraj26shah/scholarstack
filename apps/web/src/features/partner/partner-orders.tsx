@@ -48,7 +48,16 @@ const REASONS: TextKey[] = ['reasonSoldOut', 'reasonBusy', 'reasonClosed', 'reas
 /** Armed once per app start (tab switches and the PIN lock keep it). */
 let bellArmed = false;
 
-export function PartnerOrders({ mess }: { mess: OwnedMessDto }) {
+export function PartnerOrders({
+  mess,
+  initialChat = null,
+  onChatOpened,
+}: {
+  mess: OwnedMessDto;
+  /** An order alert was tapped: open that order's chat once it's on the board. */
+  initialChat?: string | null;
+  onChatOpened?: () => void;
+}) {
   const { t } = useT();
   const qc = useQueryClient();
   const live = useLive(mess.topic, () => qc.invalidateQueries({ queryKey: ['partner-orders', mess.slug] }));
@@ -61,6 +70,11 @@ export function PartnerOrders({ mess }: { mess: OwnedMessDto }) {
     refetchInterval: live ? 30_000 : 5_000,
   });
   const [chat, setChat] = useState<string | null>(null);
+  useEffect(() => {
+    if (!initialChat || !q.data) return;
+    if (q.data.some((o) => o.id === initialChat)) setChat(initialChat);
+    onChatOpened?.();
+  }, [initialChat, q.data, onChatOpened]);
   // Phones only let a page make sound after a tap: the first tap anywhere arms the bell, once
   // per app start. In the app with notifications on, Android rings by itself, so no banner.
   const [armed, setArmed] = useState(bellArmed);
@@ -202,6 +216,7 @@ function OrderCard({ order: o, slug, onChat }: { order: MessOrderDto; slug: stri
     withoutSure: t('withoutCodeSure'),
     withoutYes: t('withoutCodeYes'),
     back: t('back'),
+    checking: t('pleaseWait'),
   };
   const handedText =
     o.status !== 'done' || o.tiffin

@@ -1297,8 +1297,11 @@ export interface PromoCreatorDto {
   salesPaise: number;
   earnedPaise: number;
   paidPaise: number;
-  /** Earned minus paid (never below zero). */
+  /** Earned minus paid (never below zero). All time: what is actually still owed. */
   owedPaise: number;
+  /** Paid orders and commission in the report's period (this month, this year…). */
+  periodUses: number;
+  periodEarnedPaise: number;
 }
 
 export interface PromoPayoutDto {
@@ -1336,12 +1339,15 @@ export interface DiscountReportDto {
 }
 
 export const DiscountReportQuery = z.object({
-  days: z.enum(['7', '30', '90', 'all']).default('30'),
+  // 'month' and 'year': this calendar month or year in Indian time, starting from zero on the 1st.
+  days: z.enum(['7', '30', '90', 'month', 'year', 'all']).default('30'),
 });
+export type DiscountPeriod = z.infer<typeof DiscountReportQuery>['days'];
 
 export const PromoPayoutBody = z.object({
   creatorName: z.string().trim().min(2).max(80),
-  amountPaise: z.number().int().min(100).max(50_000_000),
+  // Down to one paisa, so a balance like ₹125.50 can be settled to exactly zero.
+  amountPaise: z.number().int().min(1).max(50_000_000),
   note: z.string().trim().max(200).default(''),
 });
 export type PromoPayoutBody = z.infer<typeof PromoPayoutBody>;
@@ -2688,6 +2694,12 @@ export const ACTIVITY_ACTIONS = [
   'stuck_rage',
   'stuck_form',
   'payment_cancelled',
+  // The Android apps: "Download for Android" tapped on /get-app, an update downloaded from the app's
+  // card, and the student or Partner app opened (once a day per phone). Admin › Apps & restaurants.
+  'app_download',
+  'app_update',
+  'app_open',
+  'partner_app_open',
 ] as const;
 export type ActivityAction = (typeof ACTIVITY_ACTIONS)[number];
 

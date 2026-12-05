@@ -88,7 +88,7 @@ test('partner: only a PIN opens it, then orders, sales by year and a customer’
   await page.goto('/partner');
   // Like Groww: the number first, then just the PIN (it signs in on the 4th digit).
   await expect(page.getByLabel(/मोबाइल नंबर|Mobile number/)).toBeVisible();
-  await expect(page.getByText(/restaurant owners only|सिर्फ़ रेस्टोरेंट मालिकों/)).toBeVisible();
+  await expect(page.getByText(/restaurant and shop owners only|रेस्टोरेंट और दुकान मालिकों/)).toBeVisible();
 
   await page.locator('input[inputmode="tel"]').fill('98765 43210');
   await page.locator('form button[type="submit"]').click();

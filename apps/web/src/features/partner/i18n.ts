@@ -9,7 +9,7 @@ export type Lang = 'hi' | 'en';
 const T = {
   appName: { hi: 'Scholars Stack पार्टनर', en: 'Scholars Stack Partner' },
   // Sign-in
-  signInTitle: { hi: 'अपने रेस्टोरेंट में लॉग इन करें', en: 'Sign in to your restaurant' },
+  signInTitle: { hi: 'अपने रेस्टोरेंट या दुकान में लॉग इन करें', en: 'Sign in to your restaurant or shop' },
   mobile: { hi: 'मोबाइल नंबर', en: 'Mobile number' },
   pin: { hi: '4 अंकों का PIN', en: '4-digit PIN' },
   signIn: { hi: 'लॉग इन', en: 'Sign in' },
@@ -48,13 +48,16 @@ const T = {
   forgotPinCode: { hi: 'PIN भूल गए? सेटअप कोड डालें', en: 'Forgot your PIN? Use a setup code' },
   forgot: { hi: 'मदद चाहिए? Scholars Stack को कॉल करें', en: 'Need help? Call Scholars Stack' },
   pleaseWait: { hi: 'रुकिए…', en: 'Please wait…' },
+  signingIn: { hi: 'PIN जाँच रहे हैं…', en: 'Checking your PIN…' },
+  settingUp: { hi: 'कोड जाँचकर PIN सेट कर रहे हैं…', en: 'Checking the code and setting your PIN…' },
+  dontClose: { hi: 'ऐप बंद न करें। बस कुछ सेकंड।', en: 'Keep the app open. It takes a few seconds.' },
   otherAccount: {
-    hi: 'यह ऐप सिर्फ़ रेस्टोरेंट मालिकों के लिए है। अपने रेस्टोरेंट के नंबर और PIN से लॉग इन करें। अभी लॉग इन:',
-    en: 'This app is for restaurant owners only. Sign in with your restaurant’s number and PIN. Signed in now as',
+    hi: 'यह ऐप सिर्फ़ रेस्टोरेंट और दुकान मालिकों के लिए है। अपने नंबर और PIN से लॉग इन करें। अभी लॉग इन:',
+    en: 'This app is for restaurant and shop owners only. Sign in with your number and PIN. Signed in now as',
   },
   notOwner: {
-    hi: 'यह खाता किसी रेस्टोरेंट से जुड़ा नहीं है। Scholars Stack से बात करें।',
-    en: 'This account isn’t linked to a restaurant. Talk to Scholars Stack.',
+    hi: 'यह खाता किसी रेस्टोरेंट या दुकान से जुड़ा नहीं है। Scholars Stack से बात करें।',
+    en: 'This account isn’t linked to a restaurant or shop. Talk to Scholars Stack.',
   },
   // Shop switch
   open: { hi: 'दुकान खुली है', en: 'Shop is open' },
@@ -70,6 +73,7 @@ const T = {
   tabMore: { hi: 'और', en: 'More' },
   // Orders
   newOrders: { hi: 'नए ऑर्डर', en: 'New orders' },
+  openPlace: { hi: 'खोलें', en: 'Open' },
   inKitchen: { hi: 'बन रहे हैं', en: 'Being made' },
   readyList: { hi: 'तैयार', en: 'Ready' },
   noOrdersTitle: { hi: 'सब तैयार है', en: 'All set' },

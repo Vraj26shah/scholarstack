@@ -183,6 +183,23 @@ describe('discount report', () => {
     expect(r.payouts[0]).toMatchObject({ amountPaise: 1000, note: 'UPI 12 Nov' });
     const codes = (await admin.call('GET', '/admin/promo-codes')).json;
     expect(codes.find((c: { code: string }) => c.code === 'RAHUL10').earnedPaise).toBe(890);
+
+    // Settling the rest to the paisa (₹3.90, under ₹1 used to be refused) leaves nothing owed.
+    expect(
+      (
+        await admin.call('POST', '/admin/discounts/payouts', {
+          creatorName: 'Rahul Sharma',
+          amountPaise: 390,
+          note: 'Settled in full',
+        })
+      ).status,
+    ).toBe(200);
+    r = await report();
+    expect(r.creators[0]).toMatchObject({ paidPaise: 1390, owedPaise: 0 });
+    // This month and this year: the creator's uses and earnings in that period.
+    const month = (await admin.call('GET', '/admin/discounts?days=month')).json;
+    expect(month.creators[0]).toMatchObject({ periodUses: 2, periodEarnedPaise: 1390, owedPaise: 0 });
+    expect((await admin.call('GET', '/admin/discounts?days=year')).json.totals.paidOrders).toBe(2);
   });
 
   it('a commission needs a creator; the period filter works; students cannot see any of it', async () => {

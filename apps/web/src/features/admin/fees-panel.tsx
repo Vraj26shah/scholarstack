@@ -147,7 +147,16 @@ function RuleForm({ slug, onSaved }: { slug: string; onSaved: (s: FeeStatementDt
 }
 
 /** A payment received from the restaurant, or an adjustment (+ charge, − credit). */
-function EntryForm({ slug, onSaved }: { slug: string; onSaved: (s: FeeStatementDto) => void }) {
+function EntryForm({
+  slug,
+  balance,
+  onSaved,
+}: {
+  slug: string;
+  /** What the restaurant owes now (paise): one tap fills it, so a full payment settles to zero. */
+  balance: number;
+  onSaved: (s: FeeStatementDto) => void;
+}) {
   const [kind, setKind] = useState<'payment' | 'adjust'>('payment');
   const [amount, setAmount] = useState('');
   const [day, setDay] = useState('');
@@ -195,6 +204,18 @@ function EntryForm({ slug, onSaved }: { slug: string; onSaved: (s: FeeStatementD
             onChange={(e) => setAmount(e.target.value)}
           />
         </label>
+        {kind === 'payment' && balance > 0 && (
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              setAmount(balance % 100 ? (balance / 100).toFixed(2) : String(balance / 100));
+              if (!note.trim()) setNote('Settled in full');
+            }}
+          >
+            Fill full balance {money(balance)}
+          </Button>
+        )}
         {kind === 'payment' && (
           <label className={label}>
             How
@@ -347,7 +368,7 @@ function Account({ slug, onBack }: { slug: string; onBack: () => void }) {
           }}
         />
       )}
-      {tool === 'entry' && <EntryForm slug={slug} onSaved={saved} />}
+      {tool === 'entry' && <EntryForm slug={slug} balance={s.balanceNow} onSaved={saved} />}
       {s.unclosed.length > 0 && (
         <p className="m-0 text-[14px] text-marigold-text font-semibold">
           Not closed yet: {s.unclosed.map(monthName).join(', ')}. Close them in order once you've checked them
@@ -409,7 +430,19 @@ export function FeesPanel() {
   const [open, setOpen] = useState<string | null>(null);
   const q = useQuery({ queryKey: ['admin-fees'], queryFn: api.adminFees });
   return (
-    <Panel title="Restaurant fees">
+    <Panel
+      title="Restaurant fees"
+      aside={
+        <button
+          type="button"
+          onClick={() => void q.refetch()}
+          disabled={q.isFetching}
+          className="h-9 rounded-full px-3.5 text-[13px] font-semibold border border-line text-ink cursor-pointer hover:border-ink2 disabled:opacity-60"
+        >
+          {q.isFetching ? 'Refreshing…' : '↻ Refresh'}
+        </button>
+      }
+    >
       {open ? (
         <Account slug={open} onBack={() => setOpen(null)} />
       ) : q.isLoading ? (

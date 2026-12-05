@@ -1,6 +1,6 @@
 import { HANDOVER, type MessOrderDto, type TiffinMealDto } from '@ss/contracts';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, friendly } from '../../lib/api';
 import { CodeBoxes } from '../../shared/ui/code-boxes';
 
@@ -40,6 +40,16 @@ function TypeRestaurantCode({
 }) {
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState('');
+  // One send per code: the 4th digit sends it, so a tap on the button straight after doesn't again.
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!busy) sent.current = false;
+  }, [busy]);
+  const send = (v: string) => {
+    if (busy || sent.current) return;
+    sent.current = true;
+    onCode(v);
+  };
   if (!open)
     return (
       <button type="button" onClick={() => setOpen(true)} className={`self-start ${link}`}>
@@ -57,7 +67,7 @@ function TypeRestaurantCode({
           label="Restaurant's code"
           value={code}
           onChange={setCode}
-          onComplete={(v) => onCode(v)}
+          onComplete={send}
           autoFocus
           invalid={failed}
         />
@@ -66,7 +76,7 @@ function TypeRestaurantCode({
         <button
           type="button"
           disabled={busy || code.length !== 4}
-          onClick={() => onCode(code)}
+          onClick={() => send(code)}
           className={solid}
         >
           {busy ? 'Checking…' : 'I got my food'}

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
+import { track } from '../../lib/analytics';
 import { appMode, installedAppVersion, isNativeApp } from '../../lib/app-mode';
 import { APP_RELEASE } from '../../lib/app-release';
 import { Cross } from '../../shared/ui/icons';
@@ -87,6 +88,7 @@ export function AppUpdateCard() {
         {canDownload ? (
           <a
             href={file}
+            onClick={() => track('app_update')}
             className="flex-1 inline-flex items-center justify-center h-12 rounded-2xl bg-marigold text-[#161B3A] text-[16px] font-extrabold no-underline press"
           >
             {t('updateNow')}

@@ -107,8 +107,11 @@ test('an admin switches a promo code on and a student pays the lower price with 
   );
   await shot(admin, '7-discounts');
   await creatorRow.getByRole('button', { name: 'Pay' }).click();
-  await admin.getByLabel('Paid (₹)').fill(String(commission));
-  await admin.getByRole('button', { name: 'Record payment' }).click();
+  // The amount starts at exactly what's owed; "Pay all" settles it to zero in one tap.
+  await expect(admin.getByLabel('Paid (₹)')).toHaveValue(
+    Number.isInteger(commission) ? String(commission) : commission.toFixed(2),
+  );
+  await admin.getByRole('button', { name: /^Pay all/ }).click();
   await expect(creatorRow).toContainText('All paid');
   await shot(admin, '8-discounts-paid');
   expect(errors).toEqual([]);

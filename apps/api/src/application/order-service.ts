@@ -117,6 +117,52 @@ export function pdfPages(b: Uint8Array): number {
   return counts.length ? Math.max(...counts) : 0;
 }
 
+/**
+ * Pages in a PDF, also when its page list sits inside compressed object streams (PDF 1.5+, what
+ * Word, phone scanners and most "Save as PDF" make). Without this, those files counted 0 pages and
+ * the order fell back to the number the student typed, so a 100-page file could be paid as one.
+ */
+export async function countPdfPages(b: Uint8Array): Promise<number> {
+  const plain = pdfPages(b);
+  if (plain) return plain;
+  if (typeof DecompressionStream === 'undefined') return 0;
+  let text = '';
+  for (let i = 0; i < b.length; i += 65_536) text += String.fromCharCode(...b.subarray(i, i + 65_536));
+  let pages = 0;
+  let count = 0;
+  let inflated = 0;
+  for (let at = text.indexOf('/ObjStm'); at >= 0 && inflated < 200; at = text.indexOf('/ObjStm', at + 7)) {
+    // The object's dictionary runs from its "obj" to the "stream" keyword after it.
+    const head = text.lastIndexOf(' obj', at);
+    const kw = text.indexOf('stream', at);
+    if (head < 0 || kw < 0 || kw - head > 4000) continue;
+    const dict = text.slice(head, kw);
+    if (!/\/Type\s*\/ObjStm/.test(dict) || !/\/FlateDecode/.test(dict)) continue;
+    let start = kw + 6;
+    if (text[start] === '\r') start++;
+    if (text[start] === '\n') start++;
+    const len = Number(/\/Length\s+(\d+)(?!\s+\d+\s+R)/.exec(dict)?.[1] ?? 0);
+    const end = len > 0 && start + len <= b.length ? start + len : text.indexOf('endstream', start);
+    if (end <= start) continue;
+    inflated++;
+    try {
+      const out = await new Response(
+        new Blob([b.slice(start, end)]).stream().pipeThrough(new DecompressionStream('deflate')),
+      ).arrayBuffer();
+      const raw = new Uint8Array(out);
+      let inner = '';
+      for (let i = 0; i < raw.length; i += 65_536)
+        inner += String.fromCharCode(...raw.subarray(i, i + 65_536));
+      pages += inner.match(/\/Type\s*\/Page(?![a-zA-Z])/g)?.length ?? 0;
+      for (const c of inner.matchAll(/\/Type\s*\/Pages[^>]*?\/Count\s+(\d+)/g))
+        count = Math.max(count, Number(c[1]));
+    } catch {
+      // A damaged stream: count from the others.
+    }
+  }
+  return pages || count;
+}
+
 /** What the first bytes say the file really is (the name and the browser's word are not trusted). */
 export function imageKind(b: Uint8Array): { ext: 'jpg' | 'png' | 'webp'; type: string } | null {
   if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff)
@@ -438,7 +484,7 @@ export class OrderService {
     const isPdf = bytes.length > 4 && String.fromCharCode(...bytes.subarray(0, 5)) === '%PDF-';
     const image = isPdf ? null : imageKind(bytes);
     if (!isPdf && (!image || image.ext === 'webp')) throw fail.badRequest('Send a PDF, JPEG or PNG file.');
-    const pages = isPdf ? pdfPages(bytes) : 1;
+    const pages = isPdf ? await countPdfPages(bytes) : 1;
     if (pages > PRINT_FILE.maxPages)
       throw fail.badRequest(`That file has more than ${PRINT_FILE.maxPages} pages.`);
     // The name starts with the upload time (seconds, 8 hex), so old files can be found and deleted.
@@ -1633,7 +1679,9 @@ export class OrderService {
       if (!stored) throw fail.badRequest(`"${job.fileName}" didn't upload. Add it again.`);
       let pages = job.pages;
       if (job.file.endsWith('.pdf')) {
-        const counted = pdfPages(new Uint8Array(await new Response(stored.body as BodyInit).arrayBuffer()));
+        const counted = await countPdfPages(
+          new Uint8Array(await new Response(stored.body as BodyInit).arrayBuffer()),
+        );
         if (counted) pages = counted;
       } else pages = 1;
       if (job.colour && !mess.printRates.colour)

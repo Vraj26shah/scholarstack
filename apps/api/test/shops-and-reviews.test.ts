@@ -1,6 +1,7 @@
+import { deflateSync } from 'node:zlib';
 import { shopSchedule } from '@ss/contracts';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { pdfPages } from '../src/application/order-service';
+import { countPdfPages, pdfPages } from '../src/application/order-service';
 import type { memoryContainer } from '../src/composition/memory';
 import type { createApp } from '../src/http/app';
 import { Browser, type TestClock, setup } from './harness';
@@ -128,10 +129,62 @@ describe('campus shops', () => {
     expect((await owner.call('GET', `/print-files/${SHOP}/${up.json.file}`)).status).toBe(404);
   });
 
+  it('shop owners get Partner app logins (hostel messes do not), and students read "shop", not "restaurant"', async () => {
+    const admin = await makeShop();
+    live('shops');
+    const login = await admin.call('POST', '/admin/owner-logins', { phone: '9876501234', messSlug: SHOP });
+    expect(login.status, JSON.stringify(login.json)).toBe(200);
+    expect(login.json.code).toMatch(/^\d{6}$/);
+    expect(
+      (
+        await admin.call('POST', '/admin/owner-logins', {
+          phone: '9876501235',
+          messSlug: 'safal-hostel-mess',
+        })
+      ).status,
+    ).toBe(404);
+
+    const student = await signedIn('asha.25bce10001@vitbhopal.ac.in');
+    const placed = await student.call('POST', `/mess/${SHOP}/orders`, {
+      lines: [{ name: 'Lamination', qty: 1, detail: '' }],
+      mode: 'pickup',
+      name: 'Asha',
+      phone: '9876543210',
+      phoneConfirmed: true,
+    });
+    expect(placed.status).toBe(200);
+    const owner = await signedIn(OWNER);
+    expect(
+      (
+        await owner.call('PUT', `/owner/orders/${placed.json.id}`, {
+          status: 'rejected',
+          note: 'Out of sheets',
+        })
+      ).status,
+    ).toBe(200);
+    const chat = (await student.call('GET', `/chats/${placed.json.id}`)).json;
+    const said = (chat.messages as { body: string }[]).map((m) => m.body).join(' | ');
+    expect(said).toContain('The shop declined this order.');
+    expect(said).not.toMatch(/restaurant/i);
+  });
+
   it('counts PDF pages from page objects, or the page tree when they are packed', () => {
     expect(pdfPages(pdf(3))).toBe(3);
     expect(pdfPages(new TextEncoder().encode('%PDF-1.5 << /Type /Pages /Kids [] /Count 7 >>'))).toBe(7);
     expect(pdfPages(new TextEncoder().encode('%PDF-1.5 nothing readable'))).toBe(0);
+  });
+
+  it('counts pages hidden in compressed object streams, so a long file cannot be priced as one page', async () => {
+    const inner = Array.from({ length: 12 }, (_, i) => `<< /Type /Page /Parent 2 0 R >> % ${i}`).join('\n');
+    const packed = deflateSync(Buffer.from(`<< /Type /Pages /Count 12 >>\n${inner}`, 'latin1'));
+    const head = Buffer.from(
+      `%PDF-1.7\n5 0 obj\n<< /Type /ObjStm /N 13 /First 10 /Filter /FlateDecode /Length ${packed.length} >>\nstream\n`,
+      'latin1',
+    );
+    const file = new Uint8Array(Buffer.concat([head, packed, Buffer.from('\nendstream\nendobj\n%%EOF')]));
+    expect(pdfPages(file)).toBe(0);
+    expect(await countPdfPages(file)).toBe(12);
+    expect(await countPdfPages(pdf(3))).toBe(3);
   });
 });
 

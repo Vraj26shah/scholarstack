@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { useLocation } from 'react-router-dom';
 import { resetPageSignals, setActionSink, signal } from './analytics';
 import { api } from './api';
+import { appMode, isNativeApp } from './app-mode';
 import { noteArrival, noteSignIn } from './campaign';
 import { env } from './env';
 import { useSession } from './session';
@@ -128,6 +129,21 @@ export function usePageActivity() {
         });
     });
   }, []);
+
+  // The Android apps: "opened today", once a day per phone (and again once signed in, so the admin
+  // can count students using the app, not just phones).
+  useEffect(() => {
+    if (status === 'loading' || me?.isAdmin || !isNativeApp()) return;
+    const name: ActivityAction = appMode() === 'partner' ? 'partner_app_open' : 'app_open';
+    const key = `ss_app_open_${new Date().toISOString().slice(0, 10)}_${me?.id ? 'in' : 'out'}`;
+    try {
+      if (localStorage.getItem(key)) return;
+      localStorage.setItem(key, '1');
+    } catch {
+      return;
+    }
+    void api.beacon('/insights/hit', { kind: 'action', name, path: location.pathname });
+  }, [status, me?.id, me?.isAdmin]);
 
   useEffect(() => {
     // Wait until we know who is looking; then one hit per page visit (signing in on a page

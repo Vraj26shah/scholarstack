@@ -1,6 +1,7 @@
 import type { MessKind, MessSummaryDto } from '@ss/contracts';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { ChevronDown, SearchIcon } from '../../../../shared/ui/icons';
+import { createPortal } from 'react-dom';
+import { Check, ChevronDown, Cross, SearchIcon } from '../../../../shared/ui/icons';
 
 export const KIND_LABEL: Record<MessKind, string> = {
   hostel: 'Hostel mess',
@@ -51,7 +52,14 @@ export function MessPicker({
    * footer, however short the page is.
    */
   const [listMax, setListMax] = useState(300);
+  /**
+   * On phones the list opens as its own full screen panel instead: the page behind can't scroll
+   * away under the finger, and the list keeps the whole screen above the keyboard.
+   */
+  const [sheet, setSheet] = useState(false);
+  const [view, setView] = useState<{ top: number; height: number } | null>(null);
   const root = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const button = useRef<HTMLButtonElement>(null);
   const current = messes.find((m) => m.slug === value);
@@ -66,23 +74,51 @@ export function MessPicker({
 
   useEffect(() => {
     if (!open) return;
-    const t = window.setTimeout(() => input.current?.focus(), 0);
+    // A phone's keyboard would cover half the list, so there the search waits for a tap.
+    const t = sheet ? 0 : window.setTimeout(() => input.current?.focus(), 0);
     const outside = (e: PointerEvent) => {
-      if (!root.current?.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (!root.current?.contains(target) && !panel.current?.contains(target)) setOpen(false);
     };
     document.addEventListener('pointerdown', outside);
     return () => {
       window.clearTimeout(t);
       document.removeEventListener('pointerdown', outside);
     };
-  }, [open]);
+  }, [open, sheet]);
+
+  /** The phone panel: hold the page still and follow the visible screen as the keyboard opens. */
+  useEffect(() => {
+    if (!open || !sheet) return;
+    const body = document.body.style;
+    const before = body.overflow;
+    body.overflow = 'hidden';
+    const vv = window.visualViewport;
+    const fit = () =>
+      setView(vv ? { top: vv.offsetTop, height: vv.height } : { top: 0, height: window.innerHeight });
+    fit();
+    vv?.addEventListener('resize', fit);
+    vv?.addEventListener('scroll', fit);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setOpen(false);
+        button.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', esc);
+    return () => {
+      body.overflow = before;
+      vv?.removeEventListener('resize', fit);
+      vv?.removeEventListener('scroll', fit);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [open, sheet]);
 
   /** Opening starts on the chosen mess; searching or filtering starts from the top. */
   const toggleOpen = () => {
     if (!open) {
-      // The list fits the screen, above the phone's bottom bar.
-      const bar = window.matchMedia?.('(max-width: 640px)').matches ? 84 : 0;
-      setListMax(Math.max(160, Math.min(320, window.innerHeight - bar - 260)));
+      setSheet(!!window.matchMedia?.('(max-width: 767px)').matches);
+      setListMax(Math.max(200, Math.min(360, window.innerHeight - 260)));
     }
     if (!open)
       setActive(
@@ -98,7 +134,7 @@ export function MessPicker({
     onChange(slug);
     setOpen(false);
     setQuery('');
-    button.current?.focus();
+    if (!sheet) button.current?.focus();
   };
 
   const onKey = (e: React.KeyboardEvent) => {
@@ -122,6 +158,115 @@ export function MessPicker({
   useEffect(() => {
     if (open) document.getElementById(`${id}-opt-${active}`)?.scrollIntoView({ block: 'nearest' });
   }, [active, open, id]);
+
+  const searchBox = (
+    <div className="flex items-center gap-2 rounded-xl bg-sunk px-3 h-12">
+      <SearchIcon size={17} className="text-ink2 shrink-0" />
+      <input
+        ref={input}
+        type="search"
+        enterKeyHint="search"
+        role="combobox"
+        aria-expanded
+        aria-controls={`${id}-list`}
+        aria-activedescendant={results[active] ? `${id}-opt-${active}` : undefined}
+        aria-autocomplete="list"
+        aria-label="Search messes and restaurants"
+        placeholder="Search by name or place"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setActive(0);
+        }}
+        onKeyDown={onKey}
+        className="flex-1 min-w-0 bg-transparent border-0 outline-none text-[16px] text-ink [&::-webkit-search-cancel-button]:hidden"
+      />
+      {query && (
+        <button
+          type="button"
+          aria-label="Clear search"
+          onClick={() => {
+            setQuery('');
+            setActive(0);
+            input.current?.focus();
+          }}
+          className="grid size-8 flex-none place-items-center rounded-full border-0 bg-transparent text-ink2 cursor-pointer"
+        >
+          <Cross size={15} />
+        </button>
+      )}
+    </div>
+  );
+
+  const filters = (
+    <div role="radiogroup" aria-label="Show" className="grid grid-cols-3 gap-1 rounded-full bg-sunk p-1">
+      {FILTERS.map(([k, text]) => (
+        <button
+          key={k}
+          type="button"
+          role="radio"
+          aria-checked={filter === k}
+          onClick={() => {
+            setFilter(k);
+            setActive(0);
+          }}
+          className={`h-9 rounded-full px-2 text-[13.5px] font-semibold border-0 cursor-pointer truncate ${filter === k ? 'bg-ink text-bg' : 'bg-transparent text-ink2 hover:text-ink'}`}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  );
+
+  const options = (
+    <>
+      {results.map((m, i) => {
+        const heading = i === 0 || results[i - 1]!.kind !== m.kind;
+        const chosen = m.slug === value;
+        return (
+          <div key={m.slug} role="presentation">
+            {heading && filter === 'all' && (
+              <p className="m-0 px-3 pt-3 pb-1 text-[12px] font-semibold uppercase tracking-wide text-ink2">
+                {m.kind === 'hostel' ? 'Hostel messes' : 'Restaurants for day scholars'}
+              </p>
+            )}
+            <div
+              id={`${id}-opt-${i}`}
+              role="option"
+              tabIndex={-1}
+              aria-selected={chosen}
+              onPointerEnter={(e) => e.pointerType === 'mouse' && setActive(i)}
+              onClick={() => choose(m.slug)}
+              onKeyDown={onKey}
+              className={`cursor-pointer rounded-xl px-3 min-h-14 py-2.5 flex items-center gap-3 ${i === active && !sheet ? 'bg-sunk' : ''} ${chosen ? 'bg-teal/10' : ''}`}
+            >
+              <span className="flex-1 min-w-0 flex flex-col">
+                <span className="font-semibold text-[15.5px] text-ink [overflow-wrap:anywhere]">
+                  {m.name}
+                  {chosen && <span className="sr-only"> (chosen)</span>}
+                  {!m.published && (
+                    <span className="ml-2 align-middle rounded-md bg-marigold-soft px-1.5 py-0.5 text-[11px] font-semibold text-marigold-text">
+                      Draft
+                    </span>
+                  )}
+                </span>
+                <span className="text-[13px] text-ink2 truncate">
+                  {KIND_LABEL[m.kind]}
+                  {m.place ? ` · ${m.place}` : ''}
+                </span>
+              </span>
+              {chosen && <Check size={18} className="flex-none text-teal-text" />}
+            </div>
+          </div>
+        );
+      })}
+      {!results.length && (
+        <p className="m-0 px-3 py-6 text-center text-[14px] text-ink2">
+          {query ? `Nothing matches "${query}".` : 'Nothing here yet.'}
+        </p>
+      )}
+    </>
+  );
 
   return (
     <div ref={root} className="relative flex flex-col gap-1.5 min-w-0 w-full max-w-[520px]">
@@ -177,45 +322,10 @@ export function MessPicker({
         </button>
       )}
 
-      {open && (
+      {open && !sheet && (
         <div className="mt-1 rounded-2xl bg-surface shadow-[0_18px_34px_-22px_var(--shadow),0_0_0_1px_var(--line)] p-2 flex flex-col gap-2">
-          <div className="flex items-center gap-2 rounded-xl bg-sunk px-3 h-11">
-            <SearchIcon size={16} className="text-ink2 shrink-0" />
-            <input
-              ref={input}
-              role="combobox"
-              aria-expanded
-              aria-controls={`${id}-list`}
-              aria-activedescendant={results[active] ? `${id}-opt-${active}` : undefined}
-              aria-autocomplete="list"
-              aria-label="Search messes and restaurants"
-              placeholder="Search by name or place"
-              value={query}
-              onChange={(e) => {
-                setQuery(e.target.value);
-                setActive(0);
-              }}
-              onKeyDown={onKey}
-              className="flex-1 min-w-0 bg-transparent border-0 outline-none text-[15px] text-ink"
-            />
-          </div>
-          <div role="radiogroup" aria-label="Show" className="flex gap-1">
-            {FILTERS.map(([k, text]) => (
-              <button
-                key={k}
-                type="button"
-                role="radio"
-                aria-checked={filter === k}
-                onClick={() => {
-                  setFilter(k);
-                  setActive(0);
-                }}
-                className={`h-8 rounded-full px-3 text-[13px] font-semibold ${filter === k ? 'bg-ink text-bg' : 'text-ink2 hover:text-ink'}`}
-              >
-                {text}
-              </button>
-            ))}
-          </div>
+          {searchBox}
+          {filters}
           <div
             id={`${id}-list`}
             role="listbox"
@@ -224,50 +334,54 @@ export function MessPicker({
             className="overflow-y-auto overscroll-contain"
             style={{ maxHeight: listMax }}
           >
-            {results.map((m, i) => {
-              const heading = i === 0 || results[i - 1]!.kind !== m.kind;
-              return (
-                <div key={m.slug} role="presentation">
-                  {heading && filter === 'all' && (
-                    <p className="m-0 px-3 pt-2 pb-1 text-[12px] font-semibold uppercase tracking-wide text-ink2">
-                      {m.kind === 'hostel' ? 'Hostel messes' : 'Restaurants for day scholars'}
-                    </p>
-                  )}
-                  <div
-                    id={`${id}-opt-${i}`}
-                    role="option"
-                    tabIndex={-1}
-                    aria-selected={m.slug === value}
-                    onPointerEnter={() => setActive(i)}
-                    onClick={() => choose(m.slug)}
-                    onKeyDown={onKey}
-                    className={`cursor-pointer rounded-xl px-3 py-2.5 flex flex-col ${i === active ? 'bg-sunk' : ''}`}
-                  >
-                    <span className="font-semibold text-[15px] text-ink">
-                      {m.name}
-                      {m.slug === value && <span className="sr-only"> (chosen)</span>}
-                      {!m.published && (
-                        <span className="ml-2 align-middle rounded-md bg-marigold-soft px-1.5 py-0.5 text-[11px] font-semibold text-marigold-text">
-                          Draft
-                        </span>
-                      )}
-                    </span>
-                    <span className="text-[13px] text-ink2">
-                      {KIND_LABEL[m.kind]}
-                      {m.place ? ` · ${m.place}` : ''}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-            {!results.length && (
-              <p className="m-0 px-3 py-4 text-[14px] text-ink2">
-                {query ? `Nothing matches "${query}".` : 'Nothing here yet.'}
-              </p>
-            )}
+            {options}
           </div>
         </div>
       )}
+
+      {open &&
+        sheet &&
+        createPortal(
+          <div
+            ref={panel}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Choose your mess"
+            className="fixed inset-x-0 z-50 flex flex-col bg-bg text-ink"
+            style={{ top: view?.top ?? 0, height: view?.height ?? '100dvh' }}
+          >
+            <div className="flex-none flex flex-col gap-3 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+12px)] shadow-[0_1px_0_var(--line)]">
+              <div className="flex items-center justify-between gap-3">
+                <p className="m-0 font-display text-[22px] font-extrabold tracking-[-0.02em]">
+                  Choose your mess
+                </p>
+                <button
+                  type="button"
+                  aria-label="Close"
+                  onClick={() => {
+                    setOpen(false);
+                    setQuery('');
+                  }}
+                  className="press grid size-11 flex-none place-items-center rounded-full border-0 bg-sunk text-ink2 cursor-pointer"
+                >
+                  <Cross size={18} />
+                </button>
+              </div>
+              {searchBox}
+              {filters}
+            </div>
+            <div
+              id={`${id}-list`}
+              role="listbox"
+              tabIndex={-1}
+              aria-label="Messes"
+              className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-2 pt-1 pb-[calc(env(safe-area-inset-bottom)+16px)] [-webkit-overflow-scrolling:touch]"
+            >
+              {options}
+            </div>
+          </div>,
+          document.body,
+        )}
     </div>
   );
 }

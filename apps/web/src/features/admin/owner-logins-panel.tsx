@@ -4,6 +4,7 @@ import {
   formatMobile,
   isOwnerAddress,
   normaliseMobile,
+  takesOrders,
 } from '@ss/contracts';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
@@ -24,14 +25,15 @@ const when = (iso: string | null) =>
     : 'never';
 
 /**
- * Admin › Campus › Owner logins: restaurant owners' sign-in to the Partner app (mobile + PIN).
+ * Admin › Campus › Owner logins: restaurant and shop owners' sign-in to the Partner app (mobile + PIN).
  * Add a number (check it's theirs in person), read them the setup code, and they pick a PIN.
  */
 export function OwnerLoginsPanel() {
   const qc = useQueryClient();
   const list = useQuery({ queryKey: ['admin-owner-logins'], queryFn: api.adminOwnerLogins });
   const messes = useQuery({ queryKey: ['messes'], queryFn: api.messes, staleTime: 60_000 });
-  const restaurants = (messes.data ?? []).filter((m) => m.kind === 'restaurant');
+  // Restaurants and campus shops both take orders, so both have owners on the Partner app.
+  const restaurants = (messes.data ?? []).filter((m) => takesOrders(m.kind));
   const [phone, setPhone] = useState('');
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
@@ -73,9 +75,9 @@ export function OwnerLoginsPanel() {
   return (
     <Panel title="Owner logins">
       <Note>
-        Restaurant owners sign in to the Partner app (<code>/partner</code>) with their mobile number and a
-        4-digit PIN. Check the number is theirs, add it here, and read them the 6-digit setup code: they type
-        number + code and choose a PIN. Forgot it? Give a new code.
+        Restaurant and shop owners sign in to the Partner app (<code>/partner</code>) with their mobile number
+        and a 4-digit PIN. Check the number is theirs, add it here, and read them the 6-digit setup code: they
+        type number + code and choose a PIN. Forgot it? Give a new code.
       </Note>
 
       {list.data && !list.data.available && (
@@ -122,7 +124,7 @@ export function OwnerLoginsPanel() {
         <Field label="Name (optional)">
           <input className={input} value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <Field label="Restaurant">
+        <Field label="Restaurant or shop">
           <select
             className={input}
             value={slug || restaurants[0]?.slug || ''}
@@ -131,6 +133,7 @@ export function OwnerLoginsPanel() {
             {restaurants.map((m) => (
               <option key={m.slug} value={m.slug}>
                 {m.name}
+                {m.kind === 'shop' ? ' (shop)' : ''}
               </option>
             ))}
           </select>
@@ -174,7 +177,7 @@ export function OwnerLoginsPanel() {
                   {o.name || 'Owner'} · <span className="font-mono">{formatMobile(o.phone)}</span>
                 </p>
                 <p className="m-0 text-[13px] text-ink2">
-                  {o.messes.map((m) => m.name).join(', ') || 'Not on any restaurant'} ·{' '}
+                  {o.messes.map((m) => m.name).join(', ') || 'Not on any restaurant or shop'} ·{' '}
                   {isOwnerAddress(o.email) ? 'no email' : o.email}
                 </p>
                 <p className="m-0 text-[13px] text-ink2">

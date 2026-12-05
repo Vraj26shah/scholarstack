@@ -126,6 +126,7 @@ campusRoutes.put('/me/mess-orders/:id/review', async (c) => {
 /** The owner answers a review (an empty reply removes it). */
 campusRoutes.put('/owner/orders/:id/reply', async (c) => {
   const { principal } = await requireLive(c);
+  await throttle(c, 'review-reply', principal.userId);
   const { reply } = ReviewReplyBody.parse(await c.req.json());
   const k = c.get('container');
   return c.json(
@@ -136,6 +137,7 @@ campusRoutes.put('/owner/orders/:id/reply', async (c) => {
 /** The owner rates the customer on an order (private to owners). */
 campusRoutes.put('/owner/orders/:id/customer-rating', async (c) => {
   const { principal } = await requireLive(c);
+  await throttle(c, 'customer-rating', principal.userId);
   const body = CustomerRatingBody.parse(await c.req.json());
   const k = c.get('container');
   return c.json(
@@ -424,6 +426,8 @@ campusRoutes.get('/print-files/:slug/:file', async (c) => {
       'content-disposition': `inline; filename="print-${c.req.param('file')}"`,
       'cache-control': 'private, no-store',
       'x-content-type-options': 'nosniff',
+      // A student's file is never run as a page on our address, even if opened directly.
+      'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox",
     },
   });
 });

@@ -68,6 +68,10 @@ describe('restaurant owners sign in with mobile number + PIN', () => {
     expect(
       (await partner('/partner/set-pin', { phone: PHONE, code: added.json.code, pin: '1111' })).res.status,
     ).toBe(400);
+    // The phone sending the same code + PIN twice (or retrying after a dropped connection) signs in
+    // instead of failing "wrong code" and making the owner start again.
+    const twice = await partner('/partner/set-pin', { phone: PHONE, code: added.json.code, pin: '4821' });
+    expect(twice.res.status).toBe(200);
     const again = await partner('/partner/login', { phone: '09876543210', pin: '4821' });
     expect(again.res.status).toBe(200);
     expect((await again.b.call('GET', '/owner/messes')).json).toHaveLength(1);

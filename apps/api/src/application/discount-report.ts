@@ -1,5 +1,6 @@
 import type {
   DiscountOrderDto,
+  DiscountPeriod,
   DiscountReportDto,
   PromoCreatorDto,
   PromoPayoutBody,
@@ -42,8 +43,18 @@ export class DiscountReportService {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async report(days: '7' | '30' | '90' | 'all'): Promise<DiscountReportDto> {
-    const since = days === 'all' ? null : new Date(this.now().getTime() - Number(days) * DAY);
+  async report(days: DiscountPeriod): Promise<DiscountReportDto> {
+    const now = this.now();
+    // Indian time: this month starts on the 1st at midnight IST, this year on 1 January.
+    const ist = new Date(now.getTime() + 5.5 * 3600_000).toISOString();
+    const since =
+      days === 'all'
+        ? null
+        : days === 'month'
+          ? new Date(`${ist.slice(0, 7)}-01T00:00:00+05:30`)
+          : days === 'year'
+            ? new Date(`${ist.slice(0, 4)}-01-01T00:00:00+05:30`)
+            : new Date(now.getTime() - Number(days) * DAY);
     const [period, allTime, codes, payouts] = await Promise.all([
       this.ledger.paidOrders(since),
       since ? this.ledger.paidOrders(null) : null,
@@ -78,7 +89,7 @@ export class DiscountReportService {
         ),
         commissionPaise: orders.reduce((s, o) => s + (o.promo?.commissionPaise ?? 0), 0),
       },
-      creators: this.creators(everything, codes, payouts),
+      creators: this.creators(everything, codes, payouts, orders),
       payouts: payouts.map(toPayoutDto),
       orders: shown.map((o) => this.toOrderDto(o, titles)),
       ordersTruncated: orders.length > MAX_ORDERS,
@@ -149,6 +160,8 @@ export class DiscountReportService {
     orders: PaidOrderRecord[],
     codes: Awaited<ReturnType<PromoCodeRepository['listAll']>>,
     payouts: PromoPayout[],
+    /** The report's period, for each creator's uses and earnings in it. */
+    period: PaidOrderRecord[] = orders,
   ): PromoCreatorDto[] {
     const by = new Map<string, PromoCreatorDto>();
     const get = (name: string) => {
@@ -164,6 +177,8 @@ export class DiscountReportService {
           earnedPaise: 0,
           paidPaise: 0,
           owedPaise: 0,
+          periodUses: 0,
+          periodEarnedPaise: 0,
         };
         by.set(key, c);
       }
@@ -183,6 +198,12 @@ export class DiscountReportService {
       c.salesPaise += o.amountPaise;
       c.earnedPaise += o.promo.commissionPaise;
       if (!c.codes.includes(o.promo.code)) c.codes.push(o.promo.code);
+    }
+    for (const o of period) {
+      if (!o.promo?.creatorName) continue;
+      const c = get(o.promo.creatorName);
+      c.periodUses++;
+      c.periodEarnedPaise += o.promo.commissionPaise;
     }
     for (const p of payouts) get(p.creatorName).paidPaise += p.amountPaise;
     return [...by.values()]

@@ -1,5 +1,5 @@
 import { type OwnedMessDto, isOwnerAddress } from '@ss/contracts';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ApiError, api } from '../../lib/api';
@@ -143,7 +143,17 @@ function Signed() {
   const tab: Tab =
     (['orders', 'sales', 'menu', 'more'] as const).find((k) => k === params.get('tab')) ?? 'orders';
   const go = (k: Tab) => setParams(k === 'orders' ? {} : { tab: k }, { replace: true });
-  const [picked, setPicked] = useState<string | null>(null);
+  // Opened from an order alert: that restaurant or shop, and that order's chat.
+  const [picked, setPicked] = useState<string | null>(() => params.get('mess'));
+  const [openChat, setOpenChat] = useState<string | null>(() => params.get('chat'));
+  useEffect(() => {
+    const m = params.get('mess');
+    const c = params.get('chat');
+    if (!m && !c) return;
+    if (m) setPicked(m);
+    if (c) setOpenChat(c);
+    setParams({}, { replace: true });
+  }, [params, setParams]);
   const messes = q.data ?? [];
   // Back, on screen and on the phone's Back key: a More page goes back to More, any other tab goes
   // back to Orders, and from Orders the phone's Back key leaves the app (it keeps running).
@@ -261,7 +271,7 @@ function Signed() {
                 value={mess.slug}
                 onChange={(e) => setPicked(e.target.value)}
                 className="max-w-full bg-transparent text-white text-[17px] font-bold tracking-[-0.01em] truncate [&>option]:text-ink"
-                aria-label="Restaurant"
+                aria-label="Restaurant or shop"
               >
                 {messes.map((m) => (
                   <option key={m.slug} value={m.slug}>
@@ -292,7 +302,22 @@ function Signed() {
           <>
             <ShopSwitch mess={mess} />
             <div className="h-5" />
-            <PartnerOrders mess={mess} />
+            {messes.length > 1 && (
+              <WaitingElsewhere
+                current={mess.slug}
+                messes={messes}
+                onOpen={(slug) => {
+                  setPicked(slug);
+                  window.scrollTo({ top: 0 });
+                }}
+              />
+            )}
+            <PartnerOrders
+              key={mess.slug}
+              mess={mess}
+              initialChat={openChat}
+              onChatOpened={() => setOpenChat(null)}
+            />
           </>
         )}
         {tab === 'sales' && <PartnerSales mess={mess} />}
@@ -337,6 +362,56 @@ function Signed() {
 }
 
 /** The one switch an owner touches most: open or closed for orders. */
+/**
+ * An owner with more than one place (a restaurant and a shop): new orders at the place not on
+ * screen show here, so one never waits unseen while the other is open.
+ */
+function WaitingElsewhere({
+  current,
+  messes,
+  onOpen,
+}: {
+  current: string;
+  messes: OwnedMessDto[];
+  onOpen: (slug: string) => void;
+}) {
+  const { t } = useT();
+  const others = messes.filter((m) => m.slug !== current);
+  const lists = useQueries({
+    queries: others.map((m) => ({
+      queryKey: ['partner-orders', m.slug],
+      queryFn: () => api.ownerOrders(m.slug),
+      refetchInterval: 15_000,
+    })),
+  });
+  const waiting = others
+    .map((m, i) => ({ m, n: (lists[i]?.data ?? []).filter((o) => o.status === 'placed').length }))
+    .filter((x) => x.n > 0);
+  if (!waiting.length) return null;
+  return (
+    <div className="mb-5 flex flex-col gap-2">
+      {waiting.map(({ m, n }) => (
+        <button
+          key={m.slug}
+          type="button"
+          onClick={() => onOpen(m.slug)}
+          className="press flex w-full items-center gap-3 rounded-2xl bg-marigold-soft px-4 py-3 text-left text-marigold-text border-0 cursor-pointer"
+        >
+          <span aria-hidden="true" className="text-[22px]">
+            🔔
+          </span>
+          <span className="flex-1 min-w-0 text-[15px] font-bold leading-snug [overflow-wrap:anywhere]">
+            {n} {t('newOrders').toLowerCase()} · {m.name}
+          </span>
+          <span className="flex-none rounded-full bg-marigold-text px-3 py-1.5 text-[13px] font-bold text-white">
+            {t('openPlace')}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function ShopSwitch({ mess, compact = false }: { mess: OwnedMessDto; compact?: boolean }) {
   const { t } = useT();
   const qc = useQueryClient();
@@ -447,6 +522,8 @@ function PartnerSignIn({
   const [first, setFirst] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  /** Set at once (state lags a render): a second send while one is on its way is dropped. */
+  const sending = useRef(false);
   const digits = phone.replace(/\D/g, '').slice(-10);
   const go = (s: Step) => {
     setError('');
@@ -475,12 +552,18 @@ function PartnerSignIn({
   const finish = async (s: Awaited<ReturnType<typeof api.partnerLogin>>) => {
     keepPhone(digits);
     await authGateway.adoptSession(s);
-    await useSession.getState().claim();
+    // Claiming this phone can trip on a slow network: once more before giving up, so a PIN that was
+    // right is never asked for again.
+    await useSession
+      .getState()
+      .claim()
+      .catch(() => useSession.getState().claim());
     unlockPartner();
   };
 
   const loginWith = async (p: string) => {
-    if (p.length !== 4 || busy) return;
+    if (p.length !== 4 || sending.current) return;
+    sending.current = true;
     setBusy(true);
     setError('');
     try {
@@ -489,12 +572,13 @@ function PartnerSignIn({
       fail(e);
       setPin('');
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
 
   const savePin = async (p: string) => {
-    if (busy) return;
+    if (sending.current) return;
     if (p !== first) {
       setError(t('pinsDiffer'));
       setFirst('');
@@ -502,18 +586,23 @@ function PartnerSignIn({
       setStep('newPin');
       return;
     }
+    sending.current = true;
     setBusy(true);
     setError('');
     try {
       await finish(await api.partnerSetPin(digits, code, p));
     } catch (e) {
       fail(e);
-      // A wrong or old setup code: ask for it again.
-      setCode('');
       setFirst('');
       setPin('');
-      setStep('code');
+      // A wrong or old setup code: ask for it again. Anything else (no internet): keep the code and
+      // just choose the PIN again.
+      if (e instanceof ApiError && e.status === 400 && /code|कोड/i.test(e.message)) {
+        setCode('');
+        setStep('code');
+      } else setStep('newPin');
     } finally {
+      sending.current = false;
       setBusy(false);
     }
   };
@@ -558,6 +647,19 @@ function PartnerSignIn({
 
   return (
     <Frame>
+      {busy && step !== 'phone' && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 bg-bg/95 px-8 text-center backdrop-blur-sm"
+        >
+          <Spinner label={t('pleaseWait')} />
+          <p className="m-0 text-[20px] font-extrabold text-ink">
+            {step === 'pin' ? t('signingIn') : t('settingUp')}
+          </p>
+          <p className="m-0 max-w-[300px] text-[15.5px] leading-snug text-ink2">{t('dontClose')}</p>
+        </div>
+      )}
       <div className="flex-1 w-full max-w-[460px] mx-auto px-5 pt-[max(24px,env(safe-area-inset-top))] pb-10 flex flex-col gap-7">
         <div className="flex items-center justify-between">
           {prevStep ? (
@@ -676,7 +778,6 @@ function PartnerSignIn({
               invalid={!!error}
             />
             {error && <ErrorLine text={error} />}
-            {busy && <p className="m-0 text-[16px] font-semibold text-ink2">{t('pleaseWait')}</p>}
           </div>
         )}
 
@@ -726,7 +827,6 @@ function PartnerSignIn({
               invalid={!!error}
             />
             {error && <ErrorLine text={error} />}
-            {busy && <p className="m-0 text-[16px] font-semibold text-ink2">{t('pleaseWait')}</p>}
           </div>
         )}
 

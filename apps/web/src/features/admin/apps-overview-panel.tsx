@@ -1,5 +1,5 @@
-import { formatMobile, isOwnerAddress } from '@ss/contracts';
-import { useQuery } from '@tanstack/react-query';
+import { type AdminActivityDto, formatMobile, isOwnerAddress } from '@ss/contracts';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { api, friendly } from '../../lib/api';
 import { ErrorState, Skeleton } from '../../shared/ui/feedback';
@@ -12,6 +12,7 @@ const grid =
 
 /** Admin › Campus › Apps & restaurants: the student app, the Partner app and every restaurant at a glance. */
 export function AppsOverviewPanel() {
+  const qc = useQueryClient();
   const q = useQuery({
     queryKey: ['admin-apps-summary'],
     queryFn: api.adminAppsSummary,
@@ -21,12 +22,28 @@ export function AppsOverviewPanel() {
   const messes = useQuery({ queryKey: ['admin-messes'], queryFn: api.adminMesses });
   const logins = useQuery({ queryKey: ['admin-owner-logins'], queryFn: api.adminOwnerLogins });
   return (
-    <Panel title="Apps & restaurants">
+    <Panel
+      title="Apps & restaurants"
+      aside={
+        <button
+          type="button"
+          onClick={() => {
+            void q.refetch();
+            void qc.invalidateQueries({ queryKey: ['admin-activity'] });
+          }}
+          disabled={q.isFetching}
+          className="h-9 rounded-full px-3.5 text-[13px] font-semibold border border-line text-ink cursor-pointer hover:border-ink2 disabled:opacity-60"
+        >
+          {q.isFetching ? 'Refreshing…' : '↻ Refresh'}
+        </button>
+      }
+    >
       <Note>
         Every browser, phones included, gets the website; the student app is the Android download, and
         restaurant owners use the Partner app at <code>/partner</code>. Takings count accepted, ready and
         delivered orders (Indian time).
       </Note>
+      <AppUse />
       <AppSwitches />
       {q.isError ? (
         <ErrorState
@@ -104,6 +121,75 @@ export function AppsOverviewPanel() {
         </>
       )}
     </Panel>
+  );
+}
+
+/** One action's numbers in a period (zeros when nobody did it). */
+function actionOf(data: AdminActivityDto | undefined, target: string) {
+  const a = data?.actions.find((x) => x.target === target);
+  return { hits: a?.hits ?? 0, students: a?.students ?? 0, visitors: a?.visitorHits ?? 0 };
+}
+
+/**
+ * The Android apps in use: downloads from /get-app, updates from the in-app card, and how many
+ * students and owners open the apps (counted once a day per phone, from the site's own activity log;
+ * admins aren't counted).
+ */
+function AppUse() {
+  const week = useQuery({ queryKey: ['admin-activity', '7'], queryFn: () => api.adminActivity('7') });
+  const month = useQuery({ queryKey: ['admin-activity', '30'], queryFn: () => api.adminActivity('30') });
+  if (week.isError || month.isError)
+    return (
+      <ErrorState
+        title="App numbers didn't load."
+        message={friendly(week.error ?? month.error)}
+        onRetry={() => {
+          void week.refetch();
+          void month.refetch();
+        }}
+      />
+    );
+  if (!week.data || !month.data) return <Skeleton className="h-28 rounded-2xl" />;
+  const n = (d: AdminActivityDto, t: string) => actionOf(d, t);
+  const dl7 = n(week.data, 'app_download');
+  const dl30 = n(month.data, 'app_download');
+  const up30 = n(month.data, 'app_update');
+  const open7 = n(week.data, 'app_open');
+  const open30 = n(month.data, 'app_open');
+  const partner7 = n(week.data, 'partner_app_open');
+  return (
+    <section className="flex flex-col gap-2" aria-labelledby="app-use-h">
+      <h3 id="app-use-h" className="m-0 text-[15px] font-bold">
+        Apps in use
+      </h3>
+      <div className={grid}>
+        <Figure
+          label="DOWNLOADS · 7 DAYS"
+          value={String(dl7.hits)}
+          hint={`${dl30.hits} in 30 days · from /get-app`}
+          tone="teal"
+        />
+        <Figure
+          label="STUDENTS ON THE APP · 7 DAYS"
+          value={String(open7.students)}
+          hint={`${open30.students} in 30 days · signed in`}
+        />
+        <Figure
+          label="APP OPENS · 7 DAYS"
+          value={String(open7.hits)}
+          hint={`once a day per phone · ${open7.visitors} not signed in`}
+        />
+        <Figure
+          label="PARTNER APP · 7 DAYS"
+          value={String(partner7.students)}
+          hint={`owners who opened it · ${up30.hits} app updates in 30 days`}
+        />
+      </div>
+      <p className="m-0 text-[12px] text-ink2">
+        Counted from today's release on: downloads are taps on "Download for Android"; opens are counted once
+        a day per phone. Admin accounts aren't counted.
+      </p>
+    </section>
   );
 }
 

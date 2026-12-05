@@ -149,7 +149,11 @@ export default function ShopsTool() {
         ) : (
           <>
             {types.length > 1 && (
-              <div role="radiogroup" aria-label="What you need" className="flex flex-wrap gap-2">
+              <div
+                role="radiogroup"
+                aria-label="What you need"
+                className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0"
+              >
                 {(['all', ...types] as Filter[]).map((t) => (
                   <button
                     key={t}
@@ -157,7 +161,7 @@ export default function ShopsTool() {
                     role="radio"
                     aria-checked={filter === t}
                     onClick={() => setFilter(t)}
-                    className={`h-10 rounded-full px-4 text-[14px] font-semibold ${
+                    className={`h-10 flex-none whitespace-nowrap rounded-full px-4 text-[14px] font-semibold ${
                       filter === t
                         ? 'bg-ink text-bg'
                         : 'bg-surface text-ink [box-shadow:inset_0_0_0_1px_var(--line)]'

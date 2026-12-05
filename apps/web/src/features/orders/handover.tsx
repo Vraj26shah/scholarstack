@@ -1,5 +1,5 @@
 import type { MessOrderDto } from '@ss/contracts';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 /** The words the code box uses (English on the website, Hindi or English in the Partner app). */
 export interface HandoverLabels {
@@ -14,6 +14,8 @@ export interface HandoverLabels {
   /** "Yes, hand over" */
   withoutYes: string;
   back: string;
+  /** "Checking…" on the button while the code is being checked. */
+  checking?: string;
 }
 
 export const HANDOVER_EN: HandoverLabels = {
@@ -52,6 +54,19 @@ export function CodeEntry({
   const [code, setCode] = useState('');
   const [asking, setAsking] = useState(false);
   const ready = /^\d{4}$/.test(code);
+  const field = useRef<HTMLInputElement>(null);
+  /** One send per tap: a double tap or the keyboard's Done plus the button sent it twice, and the
+   *  second answer ("already handed over") showed as an error over a handover that had worked. */
+  const sent = useRef(false);
+  useEffect(() => {
+    if (!busy) sent.current = false;
+  }, [busy]);
+  const send = (fn: () => void) => {
+    if (busy || sent.current) return;
+    sent.current = true;
+    field.current?.blur();
+    fn();
+  };
   if (asking && onWithout)
     return (
       <div className={`flex flex-col gap-2.5 rounded-2xl bg-sunk ${big ? 'px-4 py-3' : 'px-3 py-2.5'}`}>
@@ -59,8 +74,8 @@ export function CodeEntry({
           {labels.withoutSure}
         </p>
         <div className="flex flex-wrap gap-2">
-          <button type="button" disabled={busy} onClick={onWithout} className={buttonClass}>
-            {labels.withoutYes}
+          <button type="button" disabled={busy} onClick={() => send(onWithout)} className={buttonClass}>
+            {busy ? (labels.checking ?? 'Checking…') : labels.withoutYes}
           </button>
           <button type="button" onClick={() => setAsking(false)} className={quietClass}>
             {labels.back}
@@ -73,11 +88,12 @@ export function CodeEntry({
       className="flex flex-col gap-2"
       onSubmit={(e) => {
         e.preventDefault();
-        if (ready) onCode(code);
+        if (ready) send(() => onCode(code));
       }}
     >
       <div className="flex gap-2">
         <input
+          ref={field}
           value={code}
           onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
           inputMode="numeric"
@@ -89,7 +105,7 @@ export function CodeEntry({
           className={`min-w-0 flex-1 rounded-xl border-[1.5px] border-line bg-surface text-center font-mono font-extrabold tracking-[0.4em] tabular-nums text-ink outline-none focus:border-teal ${big ? 'h-14 text-[26px]' : 'h-11 text-[20px]'}`}
         />
         <button type="submit" disabled={busy || !ready} className={`${buttonClass} disabled:opacity-40`}>
-          ✓ {labels.submit}
+          {busy ? (labels.checking ?? 'Checking…') : `✓ ${labels.submit}`}
         </button>
       </div>
       {onWithout && (

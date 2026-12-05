@@ -986,7 +986,7 @@ export class ApiClient {
     this.request<DiscountOrderDto[]>('GET', `/admin/promo-codes/${encodeURIComponent(id)}/orders`);
   adminOfferOrders = (id: string) =>
     this.request<DiscountOrderDto[]>('GET', `/admin/offers/${encodeURIComponent(id)}/orders`);
-  adminDiscounts = (days: '7' | '30' | '90' | 'all') =>
+  adminDiscounts = (days: '7' | '30' | '90' | 'month' | 'year' | 'all') =>
     this.request<DiscountReportDto>('GET', `/admin/discounts?days=${days}`);
   adminActivity = (days: '1' | '7' | '30' | '90') =>
     this.request<AdminActivityDto>('GET', `/admin/activity?days=${days}`);

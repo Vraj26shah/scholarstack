@@ -9,6 +9,7 @@ import {
   type PartnerSetPinInput,
   normaliseEmail,
   ownerAddressFor,
+  takesOrders,
 } from '@ss/contracts';
 import { ErrorCode } from '@ss/contracts';
 import type {
@@ -82,6 +83,11 @@ export class PartnerLoginService {
     this.need();
     const r = await this.unlocked(input.phone);
     const now = this.clock.now();
+    // The same "code + new PIN" a second time (a retry after a dropped connection, or the phone
+    // sending twice): the code is used up, but this PIN is the one just set, so this is simply a
+    // sign-in with the PIN (exactly what /partner/login allows), not a wrong code that costs a try.
+    if (!r.setupHash && r.pinHash && safeEqual(await this.hash('pin', r.phone, input.pin), r.pinHash))
+      return this.signIn(r);
     if (!r.setupHash || !r.setupExpiresAt || r.setupExpiresAt <= now)
       throw fail.badRequest('This setup code has expired. Ask Scholars Stack for a new one.');
     if (!safeEqual(await this.hash('code', r.phone, input.code), r.setupHash))
@@ -160,11 +166,12 @@ export class PartnerLoginService {
       }));
   }
 
-  /** Adds (or updates) an owner's number, puts their account on the restaurant, and returns a setup code. */
+  /** Adds (or updates) an owner's number, puts their account on the restaurant or shop, and returns a setup code. */
   async add(input: OwnerLoginAddInput): Promise<OwnerSetupCodeDto> {
     this.need();
     const mess = await this.messes.find(input.messSlug);
-    if (!mess) throw fail.notFound('That restaurant');
+    // Restaurants and campus shops take orders; a hostel mess has nothing for the Partner app.
+    if (!mess || !takesOrders(mess.kind)) throw fail.notFound('That restaurant or shop');
     const existing = await this.repo.find(input.phone);
     const email =
       existing?.email ?? (input.email ? normaliseEmail(input.email) : ownerAddressFor(input.phone));

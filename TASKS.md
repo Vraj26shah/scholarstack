@@ -4,6 +4,8 @@ Status as of 23 Oct 2026 (v0.7.0). **Me** = built here. **You** = an account ste
 Everything marked done is covered by an automated test (see QA_REPORT.md).
 
 ## Done
+- [x] 0.61.1 · Mess picker full screen on phones; shop owners get Partner logins; alerts open the right place; codes sent once with a loading screen; compressed-PDF page count; app download/use numbers; settle creators and fees to zero; This month / This year + Refresh
+- [ ] 0.61.1 · **You:** deploy (no migration); then give each shop owner a Partner login in Admin › Campus › Owner logins
 - [x] 0.61.0 · Campus shops (printing, snacks, stationery, general) with their own launch switch; print orders with file upload, server page count and shop rates; ratings & reviews per order with owner replies, private customer ratings and admin hiding; mess page redesign (header + Order / Week / Reviews tabs); dashboard and Partner app adapt to shops
 - [ ] 0.61.0 · **You:** deploy for migrations `20261201000100_campus_shops` and `20261201000200_order_reviews`; add real shops in Admin › Campus (kind "Shop") with owner emails and Partner logins; press Launch on "Campus shops" when ready
 - [x] 0.60.0 · Theme follows the device by default; Me → Appearance: System / Light / Dark

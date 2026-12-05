@@ -8,13 +8,25 @@ import { ErrorState, Skeleton } from '../../shared/ui/feedback';
 import { OrdersList, downloadCsv } from './discount-orders';
 import { Field, Figure, Panel, input, plural } from './ui';
 
-type Days = '7' | '30' | '90' | 'all';
+type Days = '7' | '30' | '90' | 'month' | 'year' | 'all';
 const PERIODS: [Days, string][] = [
+  ['month', 'This month'],
+  ['year', 'This year'],
   ['7', 'Last 7 days'],
   ['30', 'Last 30 days'],
   ['90', 'Last 90 days'],
   ['all', 'All time'],
 ];
+const PERIOD_WORD: Record<Days, string> = {
+  month: 'this month',
+  year: 'this year',
+  '7': 'last 7 days',
+  '30': 'last 30 days',
+  '90': 'last 90 days',
+  all: 'all time',
+};
+/** "125.50" for 12550 paise, "125" for 12500: the exact amount, so paying it leaves nothing. */
+const rupeesText = (paise: number) => (paise % 100 ? (paise / 100).toFixed(2) : String(paise / 100));
 const pct = (n: number, of: number) => (of ? `${Math.round((n / of) * 100)}%` : '0%');
 const day = (iso: string) =>
   new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -22,17 +34,18 @@ const day = (iso: string) =>
 /** Record money paid to a creator; never more than they are owed. */
 function PayCreator({ c, onDone }: { c: PromoCreatorDto; onDone: () => void }) {
   const qc = useQueryClient();
-  const [amount, setAmount] = useState(String(Math.floor(c.owedPaise / 100)));
+  const [amount, setAmount] = useState(rupeesText(c.owedPaise));
   const [note, setNote] = useState('');
   const paise = Math.round(Number(amount) * 100);
   const pay = useMutation({
-    mutationFn: () => api.adminAddPromoPayout({ creatorName: c.name, amountPaise: paise, note: note.trim() }),
+    mutationFn: (amountPaise: number) =>
+      api.adminAddPromoPayout({ creatorName: c.name, amountPaise, note: note.trim() }),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['admin-discounts'] });
       onDone();
     },
   });
-  const ok = Number.isFinite(paise) && paise >= 100 && paise <= c.owedPaise;
+  const ok = Number.isFinite(paise) && paise >= 1 && paise <= c.owedPaise;
   return (
     <div className="flex flex-col gap-2 pt-1">
       <div className="grid gap-3 sm:grid-cols-[160px_minmax(0,1fr)_auto] items-end">
@@ -54,23 +67,24 @@ function PayCreator({ c, onDone }: { c: PromoCreatorDto; onDone: () => void }) {
           />
         </Field>
         <div className="flex gap-2">
-          <Button disabled={!ok || pay.isPending} onClick={() => pay.mutate()}>
-            {pay.isPending ? 'Saving…' : 'Record payment'}
+          <Button disabled={pay.isPending} onClick={() => pay.mutate(c.owedPaise)}>
+            {pay.isPending ? 'Saving…' : `Pay all ${formatMoney(c.owedPaise)}`}
+          </Button>
+          <Button variant="outline" disabled={!ok || pay.isPending} onClick={() => pay.mutate(paise)}>
+            Record this amount
           </Button>
           <Button variant="ghost" onClick={onDone}>
             Cancel
           </Button>
         </div>
       </div>
-      {!ok && amount !== '' && (
-        <p className="m-0 text-[13px] text-ink2">Between ₹1 and {formatMoney(c.owedPaise)}.</p>
-      )}
+      {!ok && amount !== '' && <p className="m-0 text-[13px] text-ink2">Up to {formatMoney(c.owedPaise)}.</p>}
       {pay.isError && <p className="m-0 text-sm text-blush-text">{friendly(pay.error)}</p>}
     </div>
   );
 }
 
-function CreatorRow({ c }: { c: PromoCreatorDto }) {
+function CreatorRow({ c, period }: { c: PromoCreatorDto; period: Days }) {
   const [paying, setPaying] = useState(false);
   return (
     <li className="px-4 py-3 flex flex-col gap-2">
@@ -108,6 +122,12 @@ function CreatorRow({ c }: { c: PromoCreatorDto }) {
           )}
         </span>
       </div>
+      {period !== 'all' && (
+        <p className="m-0 text-[12.5px] text-ink2">
+          <span className="font-semibold text-ink">{PERIOD_WORD[period]}:</span> {plural(c.periodUses, 'use')}{' '}
+          · earned {formatMoney(c.periodEarnedPaise)}
+        </p>
+      )}
       {paying && <PayCreator c={c} onDone={() => setPaying(false)} />}
     </li>
   );
@@ -171,13 +191,15 @@ function Report({ data, days }: { data: DiscountReportDto; days: Days }) {
         ) : (
           <ul className="m-0 p-0 list-none flex flex-col divide-y divide-line rounded-2xl bg-card shadow-[0_0_0_1px_var(--line)]">
             {data.creators.map((c) => (
-              <CreatorRow key={c.name} c={c} />
+              <CreatorRow key={c.name} c={c} period={days} />
             ))}
           </ul>
         )}
         <p className="m-0 text-[12px] text-ink2">
-          Creator totals are all time. A commission is worked out when each order is placed, from what the
-          student paid, so changing a rate later only affects new orders.
+          Used, sales, earned and paid are all time, and "Owe" is what's still unpaid; the line under each
+          creator is {PERIOD_WORD[days]}. Paying the full amount sets "Owe" to zero. A commission is worked
+          out when each order is placed, from what the student paid, so changing a rate later only affects new
+          orders.
         </p>
         {data.payouts.length > 0 && (
           <details className="text-[14px]">
@@ -206,9 +228,7 @@ function Report({ data, days }: { data: DiscountReportDto; days: Days }) {
             <Button
               size="sm"
               variant="outline"
-              onClick={() =>
-                downloadCsv(data.orders, `orders-${days === 'all' ? 'all-time' : `last-${days}-days`}`)
-              }
+              onClick={() => downloadCsv(data.orders, `orders-${PERIOD_WORD[days].replace(/ /g, '-')}`)}
             >
               Download as spreadsheet (CSV)
             </Button>
@@ -230,13 +250,16 @@ function Report({ data, days }: { data: DiscountReportDto; days: Days }) {
  * every paid order with its student; and what each promo code's creator is owed.
  */
 export function DiscountsPanel() {
-  const [days, setDays] = useState<Days>('30');
+  const [days, setDays] = useState<Days>('month');
   const q = useQuery({ queryKey: ['admin-discounts', days], queryFn: () => api.adminDiscounts(days) });
+  const updated = q.dataUpdatedAt
+    ? new Date(q.dataUpdatedAt).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+    : '';
   return (
     <Panel
       title="Discounts"
       aside={
-        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Period">
+        <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Period">
           {PERIODS.map(([d, label]) => (
             <button
               key={d}
@@ -251,6 +274,15 @@ export function DiscountsPanel() {
               {label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={() => void q.refetch()}
+            disabled={q.isFetching}
+            title={updated ? `Updated ${updated}` : undefined}
+            className="h-9 rounded-full px-3.5 text-[13px] font-semibold border border-line text-ink cursor-pointer hover:border-ink2 disabled:opacity-60"
+          >
+            {q.isFetching ? 'Refreshing…' : `↻ Refresh${updated ? ` · ${updated}` : ''}`}
+          </button>
         </div>
       }
     >

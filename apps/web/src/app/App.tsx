@@ -375,10 +375,19 @@ function SplashDone() {
  */
 const PARTNER_APP_PAGES = ['/partner', '/auth/', '/contact', '/terms', '/privacy'];
 function PartnerAppOnly() {
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const inPartnerApp = isNativeApp() && appMode() === 'partner';
   if (!inPartnerApp || PARTNER_APP_PAGES.some((p) => pathname.startsWith(p))) return null;
-  return <Navigate to="/partner" replace />;
+  // An order alert opens /orders?mess=…&chat=…: keep which restaurant or shop it was for (an owner
+  // with two places would otherwise land on the first one and not see the new order) and its chat.
+  const from = new URLSearchParams(search);
+  const keep = new URLSearchParams();
+  for (const k of ['mess', 'chat']) {
+    const v = from.get(k);
+    if (v && /^[A-Za-z0-9_-]{1,80}$/.test(v)) keep.set(k, v);
+  }
+  const q = keep.toString();
+  return <Navigate to={q ? `/partner?${q}` : '/partner'} replace />;
 }
 
 function NotFound() {
