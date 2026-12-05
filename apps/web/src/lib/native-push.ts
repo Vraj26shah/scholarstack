@@ -203,7 +203,7 @@ export function protectScreen(on: boolean) {
 /**
  * The apps' splash. The native one (navy and the logo) hands over to the animated one in
  * index.html as soon as the page shows. Once the app knows who is signed in, and the opening has
- * played (about 1.25 s), it plays backwards: the line, tagline and name leave in reverse order, then
+ * played (about 0.75 s), it plays backwards: the line, tagline and name leave in reverse order, then
  * the navy folds into the header (the student app's logo tile, the Partner app's header bar) while
  * the logo flies into the header's logo, so the splash becomes the header. Without a header on the
  * screen (sign-in, a loading screen) it simply fades.
@@ -221,8 +221,8 @@ export function hideSplash() {
   const el = document.getElementById('ss-splash');
   if (!el) return;
   const started = (window as unknown as { __ssSplashAt?: number }).__ssSplashAt ?? Date.now();
-  // Built from nothing (apps 1.0.6+) takes a little longer than carrying the native logo on.
-  const full = 'appSplashBuild' in document.documentElement.dataset ? 1950 : 1250;
+  // Built from nothing (app 1.0.6) takes a little longer than carrying the native logo on.
+  const full = 'appSplashBuild' in document.documentElement.dataset ? 1300 : 750;
   const wait = Math.max(0, full - (Date.now() - started));
   const done = () => {
     el.remove();
@@ -255,12 +255,12 @@ export function hideSplash() {
           { opacity: getComputedStyle(node).opacity, transform: getComputedStyle(node).transform },
           { opacity: 0, transform: `translate(-50%, ${y}px)` },
         ],
-        { duration: 220, delay, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' },
+        { duration: 180, delay, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' },
       );
     q('.ss-bar')?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'forwards' });
     out(q('.ss-tag'), 0, 10);
     out(q('.ss-partner'), 0, 10);
-    out(q('.ss-word'), 60, 14);
+    out(q('.ss-word'), 40, 14);
     for (const g of [q('.ss-glow'), q('.ss-grain')])
       g?.animate([{ opacity: getComputedStyle(g).opacity }, { opacity: 0 }], {
         duration: 420,
@@ -274,8 +274,8 @@ export function hideSplash() {
       // No header to fold into: everything fades.
       el!
         .animate([{ opacity: 1 }, { opacity: 0 }], {
-          duration: 380,
-          delay: 200,
+          duration: 280,
+          delay: 100,
           easing: EASE,
           fill: 'forwards',
         })
@@ -296,7 +296,7 @@ export function hideSplash() {
     const W = window.innerWidth;
     const H = window.innerHeight;
     const shape = `inset(${box.top}px ${W - box.right}px ${H - box.bottom}px ${box.left}px round ${radius}px)`;
-    const fly = { duration: 640, delay: 320, easing: EASE, fill: 'forwards' as const };
+    const fly = { duration: 480, delay: 160, easing: EASE, fill: 'forwards' as const };
     mark.animate([{ filter: 'drop-shadow(0 14px 28px rgba(10,14,40,.35))' }, { filter: 'none' }], fly);
     stage.animate([{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px) scale(${s})` }], fly);
     const fold = el!.animate([{ clipPath: 'inset(0px 0px 0px 0px round 0px)' }, { clipPath: shape }], fly);

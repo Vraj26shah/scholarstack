@@ -46,7 +46,7 @@ export function ToolHeader({
     return (
       <header data-tool-header="" className="flex flex-col gap-3 pt-3 pb-3">
         <h1 className="sr-only">{title}</h1>
-        <p className="m-0 text-[15px] leading-relaxed text-ink2">{lead}</p>
+        {!compactOnPhone && <p className="m-0 text-[15px] leading-relaxed text-ink2">{lead}</p>}
         {aside}
       </header>
     );

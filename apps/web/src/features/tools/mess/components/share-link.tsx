@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Navigate, useParams } from 'react-router-dom';
 import { buttonClass } from '../../../../shared/ui/button';
+import { ShareIcon } from '../../../../shared/ui/icons';
 
 /** A mess's or restaurant's own short address: /m/<slug> opens the menu with it already chosen. */
 export const messPath = (slug: string) => `/m/${encodeURIComponent(slug)}`;
@@ -22,11 +23,14 @@ export function ShareMessButton({
   name,
   size = 'sm',
   label = 'Share link',
+  iconOnPhone = false,
 }: {
   slug: string;
   name: string;
   size?: 'sm' | 'md';
   label?: string;
+  /** A round icon on phones, so a row of buttons fits on one line. */
+  iconOnPhone?: boolean;
 }) {
   const [done, setDone] = useState<'' | 'copied' | 'failed'>('');
   const share = async () => {
@@ -50,8 +54,15 @@ export function ShareMessButton({
   };
   return (
     <span className="inline-flex items-center gap-2">
-      <button type="button" onClick={() => void share()} className={buttonClass('outline', size)}>
-        {done === 'copied' ? 'Link copied ✓' : label}
+      <button
+        type="button"
+        onClick={() => void share()}
+        className={`${buttonClass('outline', size)} ${iconOnPhone ? 'max-sm:!w-10 max-sm:!px-0 max-sm:justify-center' : ''}`}
+      >
+        {iconOnPhone && <ShareIcon size={16} className="sm:hidden" aria-hidden="true" />}
+        <span className={iconOnPhone && done !== 'copied' ? 'max-sm:sr-only' : ''}>
+          {done === 'copied' ? (iconOnPhone ? 'Copied ✓' : 'Link copied ✓') : label}
+        </span>
       </button>
       {done === 'failed' && (
         <span className="text-[13px] text-ink2 select-all break-all">{messLink(slug)}</span>

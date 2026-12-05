@@ -14,8 +14,11 @@ export function ReminderSwitch({
   disable,
   settings,
   kind,
+  plain = false,
 }: {
   label: string;
+  /** No pill around it: a quiet line under a place's buttons. */
+  plain?: boolean;
   /** Hidden until this kind is open to students. */
   kind: ReminderKind;
   /** Is this kind of reminder on for this device? */
@@ -52,7 +55,13 @@ export function ReminderSwitch({
   };
 
   return (
-    <div className="inline-flex items-center gap-3 rounded-full border-[1.5px] border-line bg-surface pl-3 pr-1.5 h-11">
+    <div
+      className={
+        plain
+          ? 'inline-flex items-center gap-2.5 h-9 text-ink2'
+          : 'inline-flex items-center gap-3 rounded-full border-[1.5px] border-line bg-surface pl-3 pr-1.5 h-11'
+      }
+    >
       <Bell size={17} />
       <span className="text-[14px] font-semibold text-ink whitespace-nowrap">{label}</span>
       <button

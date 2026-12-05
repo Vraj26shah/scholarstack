@@ -305,9 +305,10 @@ function DishPicker({
 }
 
 /** The top-of-page switch for meal reminders at this mess. */
-export function MealReminderSwitch({ mess }: { mess: MessDto }) {
+export function MealReminderSwitch({ mess, plain = false }: { mess: MessDto; plain?: boolean }) {
   return (
     <ReminderSwitch
+      plain={plain}
       label="Meal reminders"
       settings="reminders"
       kind="meal"

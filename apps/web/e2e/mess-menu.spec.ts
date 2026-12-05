@@ -90,7 +90,7 @@ test('mess menu: students see "coming soon"; an admin picks a mess, reads the da
     'true',
   );
   await expect(page.getByRole('tab', { name: /^Reviews/ })).toBeVisible();
-  await page.getByRole('tab', { name: "This week's menu" }).click();
+  await page.getByRole('tab', { name: 'Weekly menu' }).click();
   await page.getByRole('tab', { name: 'Day', exact: true }).click(); // a fresh page opens on the week (laptop)
   await page.getByRole('tab', { name: 'Thursday' }).click();
   await expect(page.getByRole('heading', { name: 'Lunch', exact: true })).toBeVisible();
@@ -255,8 +255,8 @@ test('mess menu: students see "coming soon"; an admin picks a mess, reads the da
   await expect(page.getByText('Accepted, being made · “Ready in 15 min”')).toBeVisible();
   if (info.project.name === 'phone') await page.getByRole('button', { name: 'Back to the menu' }).click();
 
-  // Meal reminders live in the menu page itself (a restaurant's "This week's menu" tab).
-  await page.getByRole('tab', { name: "This week's menu" }).click();
+  // Meal reminders live in the menu page itself (a restaurant's "Weekly menu" tab).
+  await page.getByRole('tab', { name: 'Weekly menu' }).click();
   await expect(page.getByRole('heading', { name: 'Meal reminders' })).toBeVisible();
 
   // "Something changed? Tell us" reaches Admin › Campus › Menu reports.

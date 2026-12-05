@@ -214,7 +214,7 @@ export default function ShopsTool() {
             onChange={(t) => open(m.slug, t)}
             tabs={[
               ['order', m.ordersOpen ? 'Order' : 'Items & prices'],
-              ['reviews', m.rating ? `Reviews · ★ ${m.rating.average.toFixed(1)}` : 'Reviews'],
+              ['reviews', m.rating ? `Reviews ★ ${m.rating.average.toFixed(1)}` : 'Reviews'],
             ]}
           />
           {tab === 'order' ? (

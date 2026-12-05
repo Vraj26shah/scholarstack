@@ -37,11 +37,11 @@
     <title>Scholars Stack · semester notes, stacked</title>
     <!--
       The Android apps' animated splash (only inside the apps: theme-init.js sets data-app-splash).
-      Apps from 1.0.6 (data-app-splash-build): the phone's own splash is plain navy, and the logo is
+      App 1.0.6 (data-app-splash-build): the phone's own splash is plain navy, and the logo is
       built here from nothing: the five bars of the S stack in one after another, the bookmark drops
       in, a light passes over it, it rises and the name appears. The logo shows up exactly once.
-      Older apps (their own splash already shows the logo, centred at 106 px): the logo stays and
-      only carries on (light, rise, name). src/lib/native-push.ts plays it backwards on the way out
+      Every other app (its own splash already shows the logo, centred at 106 px): the logo stays and
+      only carries on (light, rise, name). Kept short: about 0.75 s, so the app feels quick. src/lib/native-push.ts plays it backwards on the way out
       and folds the splash into the header's logo.
     -->
     <style>
@@ -55,43 +55,43 @@
         position: absolute; width: 140vmax; height: 140vmax; left: 50%; top: 42%;
         transform: translate(-50%, -50%);
         background: radial-gradient(closest-side, rgba(161,214,226,.20), rgba(161,214,226,.07) 45%, transparent 70%);
-        opacity: 0; animation: ss-fade 1.1s .05s ease-out forwards;
+        opacity: 0; animation: ss-fade .6s ease-out forwards;
       }
       #ss-splash .ss-grain {
         position: absolute; inset: -20%; opacity: 0;
         background:
           radial-gradient(60% 40% at 15% 10%, rgba(245,184,61,.10), transparent 70%),
           radial-gradient(50% 35% at 90% 95%, rgba(161,214,226,.10), transparent 70%);
-        animation: ss-fade 1.2s .1s ease-out forwards;
+        animation: ss-fade .6s ease-out forwards;
       }
       #ss-splash .ss-stage { position: relative; width: 106px; height: 106px; }
       #ss-splash .ss-mark {
         position: absolute; inset: 0; width: 106px; height: 106px; overflow: visible; transform-origin: 50% 50%;
-        animation: ss-lift .8s .3s cubic-bezier(.22,1,.36,1) forwards;
+        animation: ss-lift .5s .1s cubic-bezier(.22,1,.36,1) forwards;
         filter: drop-shadow(0 0 0 rgba(10,14,40,0));
       }
       /* Built from nothing (apps 1.0.6+): each bar slides in from its own side and settles, then the
          bookmark drops in; everything after that waits for the logo to be whole. */
       html[data-app-splash-build] #ss-splash .ss-b {
         transform-box: fill-box; transform-origin: 50% 50%; opacity: 0;
-        animation: ss-build .55s cubic-bezier(.22,1,.36,1) forwards;
+        animation: ss-build .4s cubic-bezier(.22,1,.36,1) forwards;
       }
-      html[data-app-splash-build] #ss-splash .ss-b1 { --x: 0px; --y: -9px; animation-delay: .06s; }
-      html[data-app-splash-build] #ss-splash .ss-b2 { --x: -9px; --y: 0px; animation-delay: .14s; }
-      html[data-app-splash-build] #ss-splash .ss-b3 { --x: 9px; --y: 0px; animation-delay: .22s; }
-      html[data-app-splash-build] #ss-splash .ss-b4 { --x: 9px; --y: 0px; animation-delay: .30s; }
-      html[data-app-splash-build] #ss-splash .ss-b5 { --x: 0px; --y: 9px; animation-delay: .38s; }
+      html[data-app-splash-build] #ss-splash .ss-b1 { --x: 0px; --y: -9px; animation-delay: .03s; }
+      html[data-app-splash-build] #ss-splash .ss-b2 { --x: -9px; --y: 0px; animation-delay: .08s; }
+      html[data-app-splash-build] #ss-splash .ss-b3 { --x: 9px; --y: 0px; animation-delay: .13s; }
+      html[data-app-splash-build] #ss-splash .ss-b4 { --x: 9px; --y: 0px; animation-delay: .18s; }
+      html[data-app-splash-build] #ss-splash .ss-b5 { --x: 0px; --y: 9px; animation-delay: .23s; }
       html[data-app-splash-build] #ss-splash .ss-ribbon {
         transform-box: fill-box; transform-origin: 50% 0; opacity: 0;
-        animation: ss-drop .5s .62s cubic-bezier(.34,1.56,.64,1) forwards;
+        animation: ss-drop .35s .4s cubic-bezier(.34,1.56,.64,1) forwards;
       }
-      html[data-app-splash-build] #ss-splash .ss-shine { animation-delay: .9s; }
-      html[data-app-splash-build] #ss-splash .ss-mark { animation-delay: 1.05s; }
-      html[data-app-splash-build] #ss-splash .ss-word { animation-delay: 1.18s; }
+      html[data-app-splash-build] #ss-splash .ss-shine { animation-delay: .62s; }
+      html[data-app-splash-build] #ss-splash .ss-mark { animation-delay: .72s; }
+      html[data-app-splash-build] #ss-splash .ss-word { animation-delay: .8s; }
       html[data-app-splash-build] #ss-splash .ss-tag,
-      html[data-app-splash-build] #ss-splash .ss-partner { animation-delay: 1.3s; }
+      html[data-app-splash-build] #ss-splash .ss-partner { animation-delay: .88s; }
       html[data-app-splash-build] #ss-splash .ss-bar,
-      html[data-app-splash-build] #ss-splash .ss-bar i { animation-delay: 1.75s; }
+      html[data-app-splash-build] #ss-splash .ss-bar i { animation-delay: 1.1s; }
       @keyframes ss-build {
         from { opacity: 0; transform: translate(var(--x), var(--y)) scale(.85); }
         to { opacity: 1; transform: none; }
@@ -103,39 +103,39 @@
       /* Older apps: the logo stays exactly as the native splash drew it; a soft light passes over it. */
       #ss-splash .ss-shine {
         transform-box: fill-box; transform: translateX(-140%) skewX(-18deg);
-        animation: ss-shine .9s .12s cubic-bezier(.4,0,.2,1) forwards;
+        animation: ss-shine .55s .05s cubic-bezier(.4,0,.2,1) forwards;
       }
       #ss-splash .ss-word {
         position: absolute; left: 50%; top: calc(50% + 38px); transform: translate(-50%, 14px);
         white-space: nowrap; text-align: center; opacity: 0;
         font-family: "Bricolage Grotesque", "Geist", system-ui, sans-serif; font-weight: 800;
         font-size: 31px; letter-spacing: -.045em; line-height: 1;
-        animation: ss-rise .7s .45s cubic-bezier(.22,1,.36,1) forwards;
+        animation: ss-rise .45s .2s cubic-bezier(.22,1,.36,1) forwards;
       }
       #ss-splash .ss-word b { font-weight: 800; color: #A1D6E2; }
       #ss-splash .ss-tag {
         position: absolute; left: 50%; top: calc(50% + 82px); transform: translate(-50%, 10px);
         white-space: nowrap; opacity: 0; color: rgba(236,238,244,.72);
         font: 500 14px/1 "Geist", system-ui, sans-serif; letter-spacing: .02em;
-        animation: ss-rise .7s .58s cubic-bezier(.22,1,.36,1) forwards;
+        animation: ss-rise .45s .28s cubic-bezier(.22,1,.36,1) forwards;
       }
       #ss-splash .ss-partner {
         display: none; position: absolute; left: 50%; top: calc(50% + 78px); transform: translate(-50%, 10px);
         padding: 6px 12px; border-radius: 999px; background: #F5B83D; color: #161B3A; opacity: 0;
         font: 700 12px/1 "Geist", system-ui, sans-serif; letter-spacing: .14em; text-transform: uppercase;
-        animation: ss-rise .7s .58s cubic-bezier(.22,1,.36,1) forwards;
+        animation: ss-rise .45s .28s cubic-bezier(.22,1,.36,1) forwards;
       }
       html[data-app-splash="partner"] #ss-splash .ss-partner { display: block; }
       html[data-app-splash="partner"] #ss-splash .ss-tag { display: none; }
       #ss-splash .ss-bar {
         position: absolute; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 64px);
         width: 96px; height: 3px; margin-left: -48px; border-radius: 3px; overflow: hidden;
-        background: rgba(255,255,255,.14); opacity: 0; animation: ss-fade .5s 1.1s ease-out forwards;
+        background: rgba(255,255,255,.14); opacity: 0; animation: ss-fade .3s .55s ease-out forwards;
       }
       #ss-splash .ss-bar i {
         position: absolute; top: 0; bottom: 0; width: 40%; border-radius: 3px;
         background: linear-gradient(90deg, transparent, #A1D6E2, transparent);
-        animation: ss-load 1.15s 1.1s cubic-bezier(.45,0,.55,1) infinite;
+        animation: ss-load 1s .55s cubic-bezier(.45,0,.55,1) infinite;
       }
       @keyframes ss-fade { to { opacity: 1; } }
       @keyframes ss-lift { to { transform: translateY(-46px) scale(.74); filter: drop-shadow(0 14px 28px rgba(10,14,40,.35)); } }
@@ -148,7 +148,7 @@
       }
     </style>
     <!-- Bump ?v= whenever theme-init.js changes: phones keep it cached for up to a day. -->
-    <script src="/theme-init.js?v=5"></script>
+    <script src="/theme-init.js?v=6"></script>
   </head>
   <body>
     <div id="ss-splash" aria-hidden="true">

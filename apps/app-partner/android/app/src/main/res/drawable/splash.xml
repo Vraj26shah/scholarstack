@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Plain navy: the logo is drawn by the animated splash in the page (index.html), so it appears once. -->
+<!-- Navy with the logo from the very first moment, so a tap on the app shows it has started
+     (the page loads over the network behind it). The page's animated splash (index.html)
+     picks the logo up at exactly this size and place and carries it on. -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:drawable="@color/splash_navy" />
+    <item
+        android:width="106dp"
+        android:height="106dp"
+        android:gravity="center"
+        android:drawable="@drawable/splash_logo" />
 </layer-list>

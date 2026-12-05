@@ -4,6 +4,11 @@ All notable changes. Versions follow [Semantic Versioning](https://semver.org).
 
 ## [Unreleased]
 
+### Restaurant header and a quicker app start (5 Dec)
+- A restaurant's or mess's header is calmer on phones: smaller icon and name, prices as one line of text instead of big pills, one row of buttons (Order now, round Call and Share, Change), the meal reminders switch as a quiet line under them, and the owner's note cut to two lines with "More".
+- In the app, the intro line above the mess goes once a place is open; tabs read Order · Weekly menu · Reviews ★ and fit the screen.
+- Apps 1.0.7 (student and Partner): the phone's own splash shows the logo again from the first moment, so a tap clearly starts the app even while the page loads. The page carries that logo on instead of building it, and the whole opening now takes about 1.5 s instead of 2.4–2.9 s. App 1.0.6 still builds the logo, just faster. New APKs are in /download and apps/mobile-config/apk.
+
 ### Mess page tidier on phones (5 Dec)
 - Once a mess, restaurant or shop is open, phones keep only the page title above it (the intro lines hide), so the food starts sooner.
 - "Change mess" sits in the same row as Share and Call instead of on a line of its own.

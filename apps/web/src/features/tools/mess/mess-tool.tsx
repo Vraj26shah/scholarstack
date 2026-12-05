@@ -204,6 +204,7 @@ export default function MessTool() {
             onOrder={restaurant ? () => setSection('order') : undefined}
             picker={<MessPicker compact messes={list.data ?? []} value={slug} onChange={pick} />}
             aside={<MealReminderSwitch mess={m} />}
+            asidePhone={<MealReminderSwitch mess={m} plain />}
           />
 
           {restaurant && (
@@ -212,8 +213,8 @@ export default function MessTool() {
               onChange={setSection}
               tabs={[
                 ['order', m.ordersOpen ? 'Order' : 'Menu & prices'],
-                ['menu', "This week's menu"],
-                ['reviews', m.rating ? `Reviews · ★ ${m.rating.average.toFixed(1)}` : 'Reviews'],
+                ['menu', 'Weekly menu'],
+                ['reviews', m.rating ? `Reviews ★ ${m.rating.average.toFixed(1)}` : 'Reviews'],
               ]}
             />
           )}

@@ -291,7 +291,7 @@ export function MessPicker({
         >
           <span id={`${id}-value`}>
             <span className="sr-only">{current ? `${current.name}, ` : ''}</span>
-            Change mess
+            Change<span className="max-sm:hidden"> mess</span>
           </span>
           <ChevronDown
             size={15}
